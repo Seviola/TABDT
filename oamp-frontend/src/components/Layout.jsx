@@ -400,7 +400,7 @@ export function Layout() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 py-6">
+      <main className={cn(location.pathname === "/" ? "w-full max-w-none px-0 py-0" : "max-w-7xl mx-auto px-4 py-6")}>
         <div className="animate-slide-up">
           <Outlet />
         </div>
