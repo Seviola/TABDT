@@ -31,6 +31,8 @@
 .bb-button:hover { transform: translateY(-2px); box-shadow: 0 8px 18px #412c241c; }
 .bb-button--red { color: white; background: var(--bb-red); }
 .bb-button--red:hover { color: white; background: var(--bb-red-dark); }
+.bb-button--yellow { color: var(--bb-ink); background: #f6cf7a; }
+.bb-button--yellow:hover { color: var(--bb-ink); background: #efbd54; }
 .bb-button--white { color: var(--bb-ink); background: white; }
 .bb-button--dark { margin-top: 20px; color: white; background: #282521; }
 .bb-button--dark:hover { color: white; background: #49433b; }
@@ -156,6 +158,7 @@
 .bb-buttons { gap: 14px; margin-top: 0; }
 .bb-button { min-height: 0; padding: 16px 26px; border-radius: 22px 26px 20px 28px; font-size: 18px; }
 .bb-button--red { box-shadow: 0 16px 26px -12px #d9434a99, inset 0 -5px 0 #0000001f; }
+.bb-button--yellow { box-shadow: 0 16px 26px -12px #d6a43f80, inset 0 -5px 0 #0000001a; }
 .bb-button--white { box-shadow: 0 20px 34px -16px #5a2a4859; }
 .bb-button--dark { background: #3b2a2f; box-shadow: 0 20px 34px -14px #3b2a2f99; }
 .bb-blob { animation: bb-morph 14s ease-in-out infinite; }
@@ -226,7 +229,8 @@
 .bb-cta__box { position: relative; min-height: 0; padding: 50px 56px; border: 0; border-radius: 60px 48px 64px 44px; background: #fbebc6; box-shadow: 0 44px 70px -40px #94620099; justify-content: space-between; gap: 24px; }
 .bb-cta__mascot { position: absolute; top: -70px; right: 70px; align-self: auto; margin: 0; }.bb-cta__box > div:nth-child(2) { flex: 1 1 420px; }.bb-cta__box h2 { font-size: 44px; }.bb-cta__box p { margin-top: 8px; font-size: 18px; }
 .bb-cta__box > .bb-button { padding: 18px 30px; border-radius: 22px 26px 20px 28px; font-family: "Baloo 2", "Nunito", sans-serif; font-size: 22px; font-weight: 800; }
-.bb-footer { position: relative; padding: 70px clamp(24px, 5vw, 88px) 40px; background: #3b2a2f; color: #f5e9e6; }.bb-footer > div { width: 100%; max-width: none; padding: 0; border: 0; font-weight: 800; }.bb-footer > div::before { position: absolute; top: -1px; left: 0; width: 100%; height: 60px; content: ""; background: #fff9f4; clip-path: ellipse(75% 45% at 50% 0%); }.bb-footer strong { z-index: 1; color: #fff; font-size: 26px; }.bb-footer nav { z-index: 1; gap: 22px; }.bb-footer a { color: #f5e9e6; }
+.bb-footer { position: relative; padding: 70px clamp(24px, 5vw, 88px) 40px; background: #3b2a2f; color: #f5e9e6; }.bb-footer > div { width: 100%; max-width: none; padding: 0; border: 0; font-weight: 800; }.bb-footer > div::before { position: absolute; top: -1px; left: 0; width: 100%; height: 60px; content: ""; background: #fff9f4; clip-path: ellipse(75% 45% at 50% 0%); }.bb-footer strong { z-index: 1; color: #fff; font-size: 17px; }.bb-footer nav { z-index: 1; gap: 22px; }.bb-footer a { color: #f5e9e6; font-size: 17px; font-weight: 900; line-height: 1.5; }
+.bb-footer strong a { font-size: 20px; }
 @keyframes bb-morph { 0%,100% { border-radius: 42% 58% 63% 37% / 45% 40% 60% 55%; } 50% { border-radius: 58% 42% 38% 62% / 55% 60% 40% 45%; } }
 @keyframes bb-swing { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
 @keyframes bb-pop { 0%,100% { transform: scale(.8); opacity: .6; } 50% { transform: scale(1.05); opacity: 1; } }
@@ -248,3 +252,46 @@
 /* Beri kotak pola di layar sisi dan bayangan agar terbaca sebagai balok kecil. */
 .bb-pattern { filter: drop-shadow(5px 7px 3px rgba(59, 42, 47, .24)); }
 .bb-pattern i { position: relative; border-radius: 6px; box-shadow: inset 2px 2px 0 rgba(255,255,255,.72), inset -4px -4px 0 rgba(85,34,40,.13), 3px 4px 0 #d7c2bd; }
+
+.bb-step__art--cubes { position: relative; background: #fff; }
+.bb-step__art--cubes > svg {
+  position: absolute;
+  filter: drop-shadow(0 5px 4px rgba(71, 38, 40, .22));
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+.bb-step__art--cubes > svg:first-child {
+  top: 40px;
+  left: 12%;
+  animation: bb-cube-float 4.8s ease-in-out infinite;
+}
+.bb-step__art--cubes > svg:nth-child(2) {
+  top: 43px;
+  left: 37%;
+  animation: bb-cube-float 5.4s ease-in-out -.9s infinite;
+}
+
+.bb-step__art--cubes > svg:nth-child(3) {
+  top: 45px;
+  left: 62%;
+  animation: bb-cube-float 5s ease-in-out -1.8s infinite;
+}
+@keyframes bb-cube-float {
+  0%, 100% {
+    transform: translateY(0) rotate(-1.2deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(1.2deg);
+  }
+}
+
+/* Khusus SVG balok pada Langkah 4 */
+.bb-step__art--cubes > svg.bb-cube {
+  display: block;
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  max-width: none;
+  overflow: visible;
+}

@@ -5,7 +5,7 @@ import "./Home.css";
 function BlockCube({ motif = "diagonal", size = 60 }) {
   const reactId = useId().replaceAll(":", "");
   const id = (name) => `${name}-cube-${reactId}`;
-  const inside = { diagonal: `url(#${id("dA")})`, diagonal2: `url(#${id("dB")})`, red: "#B7343B", white: "#E3D2CD" }[motif] || `url(#${id("dA")})`;
+  const back = motif === "white" ? `url(#${id("white")})` : `url(#${id("red")})`;
   const triangle = {
     diagonal: "M74 26 L74 90 L10 90 Z",
     diagonal2: "M10 26 L74 26 L10 90 Z",
@@ -23,11 +23,10 @@ function BlockCube({ motif = "diagonal", size = 60 }) {
         <filter id={id("shadow")} x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" /></filter>
       </defs>
       <ellipse cx="48" cy="94" rx="34" ry="4" fill="#5A2A30" opacity=".28" filter={`url(#${id("shadow")})`} />
-      <rect x="24" y="12" width="64" height="64" rx="16" fill={inside} />
+      <rect x="24" y="12" width="64" height="64" rx="16" fill={back} />
       <g clipPath={`url(#${id("clip")})`}>
         <rect x="10" y="26" width="64" height="64" fill={base} />
         {triangle && <path d={triangle} fill={`url(#${id("red")})`} />}
-        <path d="M24 12 H72 Q88 12 88 28 V60 Q88 76 72 76 H74 V26 H24 Z" ill={inside}/>
       </g>
       <ellipse cx="24" cy="36" rx="9" ry="4" fill="#FFFFFF" opacity=".75" transform="rotate(-25 24 36)" />
     </svg>
@@ -154,19 +153,20 @@ export function Home() {
         <span className="bb-blob bb-blob--one" /><span className="bb-blob bb-blob--two" />
         <div className="bb-wrap bb-hero__inner">
           <div className="bb-hero__copy">
-            <span className="bb-label bb-label--left">Khusus untuk guru &amp; pendamping</span>
-            <h1>Murid menyusun balok,<br /><span className="bb-underline">guru dapat laporannya.<svg viewBox="0 0 300 20" preserveAspectRatio="none" aria-hidden="true"><path d="M4 12 C 50 2, 90 20, 140 9 S 240 4, 296 12" /></svg></span></h1>
-            <p>Daftarkan murid, bagikan UID, dan biarkan mereka menyusun balok mengikuti pola di layar PC. Setiap permainan selesai, laporannya langsung masuk ke akun Anda.</p>
-            <div className="bb-buttons"><Link to="/register" className="bb-button bb-button--red">Daftarkan Murid</Link><a href="#cara" className="bb-button bb-button--white">Lihat Cara Kerja</a></div>
+            <span className="bb-label bb-label--left">Otak Atik Merah Puitih</span>
+            <h1>Game menyusun balok,<br /><span className="bb-underline">BRAINBLOCK AI<svg viewBox="0 0 300 20" preserveAspectRatio="none" aria-hidden="true"><path d="M4 12 C 50 2, 90 20, 140 9 S 240 4, 296 12" /></svg></span></h1>
+            <p>Ajak murid belajar sambil bermain! Susun balok merah putih mengikuti pola yang ditampilkan, lalu latih logika, ketelitian, dan kreativitas mereka di setiap tantangan.</p>
+            <div className="bb-buttons">
+              <Link to="/register-participant" className="bb-button bb-button--red">Daftar Akun</Link>
+              <Link to="/login" className="bb-button bb-button--yellow">Masuk</Link>
+              <a href="#cara" className="bb-button bb-button--white">Lihat Cara Kerja</a>
+            </div>
           </div>
           <div className="bb-hero__art">
             <div className="bb-stage">
-              <div className="bb-monitor"><div className="bb-monitor__frame"><div className="bb-monitor__screen"><div className="bb-pattern"><i /><i /><i /><i /></div><div className="bb-monitor__info"><span>Pola 3 / 10</span><b>Susun di meja</b></div></div></div><div className="bb-monitor__neck" /><div className="bb-monitor__foot" />
+              <div className="bb-monitor"><div className="bb-monitor__frame"><div className="bb-monitor__screen"><div className="bb-pattern"><i /><i /><i /><i /></div><div className="bb-monitor__info"><span>Pola 1-8</span><b>Susun di meja</b></div></div></div><div className="bb-monitor__neck" /><div  className="bb-monitor__foot" />
               </div>
-              <div className="bb-floating bb-floating--one"><BlockCube size={80} /></div>
-              <div className="bb-floating bb-floating--two"><BlockCube motif="diagonal2" size={60} /></div>
-              <div className="bb-floating bb-floating--three"><BlockCube motif="diagonal" size={54} /></div>
-              <div className="bb-speech" aria-live="polite">Halo, Bu Guru! Aku Bloki.</div>
+              <div className="bb-speech" aria-live="polite">Halo, Ayo Bermain dan Belajar!</div>
               <div className="bb-mascot-hero"><BlokiMascot pose="halo" size={260} mascotRef={mascotRef} /></div>
             </div>
           </div>
@@ -179,12 +179,21 @@ export function Home() {
           <div className="bb-heading"><h2>Empat langkah, tanpa ribet</h2><p>Dari mendaftarkan murid sampai laporan masuk, semuanya dari satu akun guru.</p></div>
           <svg className="bb-route" viewBox="0 0 900 70" preserveAspectRatio="none" aria-hidden="true"><path d="M0 35 C 110 -5, 220 75, 330 35 S 560 -5, 680 35 S 820 70, 900 35" /></svg>
           <div className="bb-step-grid">
-            <article className="bb-step"><div className="bb-step__art bb-mini-form"><small>Nama murid</small><span>Sekar Ayu</span><div><span>Kelas 2A</span><b>+</b></div></div><span className="bb-step__number">Langkah 1</span><h3>Daftarkan murid</h3><p>Isi nama dan kelas, satu per satu atau sekaligus dari daftar.</p></article>
-            <article className="bb-step"><div className="bb-step__art"><div className="bb-uid"><small>UID MURID</small><strong>BB-4K7Q</strong></div></div><span className="bb-step__number">Langkah 2</span><h3>Dapatkan UID</h3><p>Setiap murid mendapat UID unik. Bisa disalin atau dicetak jadi kartu.</p></article>
-            <article className="bb-step"><div className="bb-step__art"><div className="bb-pc"><div><span>BB-4K7Q<i>|</i></span><b>Mulai</b></div><i /></div></div><span className="bb-step__number">Langkah 3</span><h3>Masukkan UID di PC</h3><p>Murid atau guru mengetik UID di PC BrainBlock untuk memulai.</p></article>
-            <article className="bb-step"><div className="bb-step__art bb-cubes"><BlockCube size={53} /><BlockCube motif="diagonal2" size={53} /><BlockCube motif="white" size={53} /></div><span className="bb-step__number">Langkah 4</span><h3>Murid menyusun balok</h3><p>Pola muncul di layar, murid menyusun balok asli di meja sampai sama.</p></article>
+            <article className="bb-step"><div className="bb-step__art bb-mini-form"><small>Nama murid</small><span>Riri Ayu</span><div><span>Kelas 5A</span><b>+</b></div></div><span className="bb-step__number">Langkah 1</span><h3>Daftarkan murid</h3><p>Isi nama dan kelas, satu per satu atau sekaligus dari daftar.</p></article>
+            <article className="bb-step"><div className="bb-step__art"><div className="bb-uid"><small>UID MURID</small><strong>riri1/riri01</strong></div></div><span className="bb-step__number">Langkah 2</span><h3>Dapatkan UID</h3><p>Setiap murid mendapat UID unik. Bisa disalin atau dicetak jadi kartu.</p></article>
+            <article className="bb-step"><div className="bb-step__art"><div className="bb-pc"><div><span>riri1<i>|</i></span><b>Mulai</b></div><i /></div></div><span className="bb-step__number">Langkah 3</span><h3>Masukkan UID di PC</h3><p>Murid atau guru mengetik UID di PC BrainBlock untuk memulai.</p></article>
+            <article className="bb-step">
+              <div className="bb-step__art bb-step__art--cubes">
+                <BlockCube motif="diagonal" size={70} />
+                <BlockCube motif="diagonal2" size={64} />
+                <BlockCube motif="white" size={60} />
+              </div>  
+              <span className="bb-step__number">Langkah 4</span>
+              <h3>Murid menyusun balok</h3>
+              <p>Pola muncul di layar, murid menyusun balok asli di meja sampai sama.</p>
+            </article>
           </div>
-          <div className="bb-ribbon"><span>✓</span> Selesai bermain, laporan otomatis masuk ke akun guru.</div>
+          <div className="bb-ribbon"><span>✓</span> Selesai bermain, waktu akan otomatis masuk.</div>
         </div>
         <Wave variant="steps" />
       </section>
@@ -192,9 +201,9 @@ export function Home() {
       <section className="bb-report" id="laporan">
         <div className="bb-wrap bb-report__inner">
           <div className="bb-report__visual"><div className="bb-mascot-corner"><BlokiMascot pose="tunjuk" size={130} /></div>
-            <div className="bb-report-card"><div className="bb-report-card__head"><small>LAPORAN PERMAINAN · CONTOH</small><strong>Sekar Ayu · Kelas 2A</strong></div>
-              <div className="bb-report-stats"><div className="bb-stat bb-stat--red"><small>Durasi total</small><b>06:42</b></div><div className="bb-stat bb-stat--yellow"><small>Pola selesai</small><b>8 / 10</b></div><div className="bb-stat bb-stat--green"><small>Rata-rata / pola</small><b>0:40</b></div></div>
-              <div className="bb-bars"><div><span>Pola 1</span><i><b style={{ width: "30%" }} /></i><span>0:18</span></div><div><span>Pola 2</span><i><b style={{ width: "42%" }} /></i><span>0:25</span></div><div><span>Pola 3</span><i><b className="bb-bar-long" style={{ width: "88%" }} /></i><span>1:12</span></div></div>
+            <div className="bb-report-card"><div className="bb-report-card__head"><small>LAPORAN PERMAINAN</small><strong>Riri · Kelas 5A</strong></div>
+              <div className="bb-report-stats"><div className="bb-stat bb-stat--red"><small>Durasi total</small><b>81.83</b></div><div className="bb-stat bb-stat--yellow"><small>Pola selesai</small><b>8 / 8</b></div><div className="bb-stat bb-stat--green"><small>Rata-rata / pola</small><b>9.97</b></div></div>
+              <div className="bb-bars"><div><span>Pola 1</span><i><b style={{ width: "30%" }} /></i><span>7.11</span></div><div><span>Pola 2</span><i><b style={{ width: "52%" }} /></i><span>10.68</span></div><div><span>Pola 3</span><i><b className="bb-bar-long" style={{ width: "42%" }} /></i><span>9.97</span></div></div>
             </div>
           </div>
           <div className="bb-report__copy"><span className="bb-label bb-label--right">Laporan tiap permainan</span><h2>Durasi tercatat,<br />rekap tinggal unduh.</h2><div className="bb-point"><span>1</span>Durasi total dan waktu tiap pola, termasuk pola yang dilewati.</div><div className="bb-point"><span>2</span>Perbandingan dengan sesi murid sebelumnya.</div><div className="bb-point"><span>3</span>Rekap per kelas dan periode, ekspor ke Excel atau PDF.</div><div className="bb-point"><span>4</span>Kolom catatan guru untuk pengamatan saat murid bermain.</div><a href="#laporan" className="bb-button bb-button--dark">Lihat Contoh Laporan</a></div>
@@ -202,8 +211,8 @@ export function Home() {
         <Wave variant="report" />
       </section>
 
-      <section className="bb-cta"><div className="bb-wrap bb-cta__box"><div className="bb-cta__mascot"><BlokiMascot pose="rayakan" size={120} /></div><div><h2>Siap mengajak murid bermain?</h2><p>Buat akun guru, daftarkan kelas pertama, dan bagikan UID-nya.</p></div><Link to="/register" className="bb-button bb-button--red">Daftar sebagai Guru</Link></div></section>
-      <footer className="bb-footer"><div className="bb-wrap"><strong>BrainBlock</strong><nav><a href="#kontak">Kontak</a><a href="#privasi">Privasi Data Murid</a></nav></div></footer>
+      <section className="bb-cta"><div className="bb-wrap bb-cta__box"><div className="bb-cta__mascot"><BlokiMascot pose="rayakan" size={120} /></div><div><h2>Siap mengajak murid bermain?</h2><p>Ayo bermain dan belajar bersama! Buat UID untuk kamu bermain, <br></br> lalu mencoba serunya menyusun balok di BrainBlock.</p></div><Link to="/register-participant" className="bb-button bb-button--red">Daftar sebagai Guru</Link></div></section>
+      <footer className="bb-footer"><div className="bb-wrap"><strong><a href="https://brainblock.id/" target="_blank" rel="noopener noreferrer">BrainBlock.id</a></strong><nav><a href="https://wa.me/6285645399871?text=Halo%2C%20saya%20ingin%20bertanya%20tentang%20BrainBlock%20AI." target="_blank" rel="noopener noreferrer">Kontak</a><a href="#privasi">Privasi Data Murid</a></nav></div></footer>
     </main>
   );
 }
