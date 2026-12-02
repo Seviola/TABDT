@@ -3,6 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { ChevronDown } from "lucide-react";
 import api from "@/lib/axios";
 import { toast } from "sonner";
+import { BlokiMascot } from "@/pages/Home";
+import "../styles/pages/register.css";
 
 export function RegisterParticipant() {
   const navigate = useNavigate();
@@ -60,21 +62,36 @@ export function RegisterParticipant() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center px-4 py-10">
-      <div className="w-full max-w-lg">
+    <main className="register-page">
+      <span className="register-page__shape register-page__shape--pink" aria-hidden="true" />
+      <span className="register-page__shape register-page__shape--yellow" aria-hidden="true" />
+      <div className="register-page__layout">
+        <section className="register-page__intro" aria-labelledby="register-page-title">
+          <span className="register-page__badge">Otak Atik Merah Putih</span>
+          <h1 id="register-page-title">Gabung dan asah logika bersama <span>Bloki!</span></h1>
+          <p className="register-page__description">Daftarkan akun guru atau orang tua untuk mendampingi anak belajar sambil bermain.</p>
+          <div className="register-page__mascot-row">
+            <BlokiMascot pose="rayakan" size={260} />
+            <span className="register-page__speech">Halo, ayo bermain dan belajar!</span>
+          </div>
+        </section>
+
+        <section className="register-page__panel" aria-labelledby="register-page-form-title">
+          <div className="register-page__panel-inner">
 
         {/* Card */}
-        <div className="bg-card border border-border rounded-2xl shadow-lg p-6 sm:p-8">
+        <div className="register-page__card bg-card border border-border rounded-2xl shadow-lg p-6 sm:p-8">
 
           {/* Judul */}
-          <h2 className="text-[30px] font-bold text-red-600 mb-2">
+          <h2 id="register-page-form-title" className="register-page__card-title text-[30px] font-bold text-red-600 mb-2">
             Register
           </h2>
+          <p className="register-page__welcome-copy">Daftarkan akun dan mulai menemani proses belajar anak.</p>
 
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} className="register-page__form">
 
             {/* Nama */}
-            <div>
+            <div className="register-page__field">
               <label
                 htmlFor="name"
                 className="block text-sm font-medium text-foreground mb-2" >
@@ -94,7 +111,7 @@ export function RegisterParticipant() {
             </div>
 
             {/* Username */}
-            <div>
+            <div className="register-page__field">
               <label
                 htmlFor="username"
                 className="block text-sm font-medium text-foreground mb-2">
@@ -117,7 +134,7 @@ export function RegisterParticipant() {
             </div>
 
             {/* Password */}
-            <div>
+            <div className="register-page__field">
               <label
                 htmlFor="password"
                 className="block text-sm font-medium text-foreground mb-2">
@@ -136,14 +153,14 @@ export function RegisterParticipant() {
             </div>
 
             {/* Asal Sekolah */}
-            <div>
+            <div className="register-page__field">
             <label
                 htmlFor="school_id"
                 className="block text-sm font-medium text-foreground mb-2">
                 Asal Sekolah
             </label>
 
-            <div className="relative">
+            <div className="register-page__select-wrap">
               <select
                 id="school_id"
                 name="school_id"
@@ -158,7 +175,7 @@ export function RegisterParticipant() {
                 <option value="2">SDN Menur Pumpungan IV</option>
               </select>
 
-              <div className="pointer-events-none absolute right-5 top-1/2 -translate-y-1/2">
+              <div className="register-page__select-icon">
                 <ChevronDown
                   className="w-4 h-4 text-foreground"
                   strokeWidth={1.5}
@@ -168,22 +185,19 @@ export function RegisterParticipant() {
             </div>
 
             {/* Role */}
-            <div>
+            <div className="register-page__role-field">
               <label className="block text-sm font-medium text-foreground mb-2">
                 Role
               </label>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="register-page__role-options grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() =>
                   setFormData({ ...formData, role: "guru" })
                 }
-                className={`px-4 py-3 rounded-lg border transition ${
-                  formData.role === "guru"
-                    ? "border-red-600 bg-red-50 text-red-600"
-                    : "border-gray-300 border-border bg-card text-foreground hover:border-red-400 text-foreground hover:border-red-400"
-                }`}
+                aria-pressed={formData.role === "guru"}
+                className={`register-page__role-option ${formData.role === "guru" ? "is-active" : ""}`}
               >
                 Guru
               </button>
@@ -193,11 +207,8 @@ export function RegisterParticipant() {
                 onClick={() =>
                   setFormData({ ...formData, role: "orang_tua" })
                 }
-                className={`px-4 py-3 rounded-lg border transition ${
-                  formData.role === "orang_tua"
-                    ? "border-red-600 bg-red-50 text-red-600"
-                    : "border-gray-300 bg-card border border-border text-foreground hover:border-red-400"
-                }`}>
+                aria-pressed={formData.role === "orang_tua"}
+                className={`register-page__role-option ${formData.role === "orang_tua" ? "is-active" : ""}`}>
                 Orang Tua
               </button>
 
@@ -219,27 +230,29 @@ export function RegisterParticipant() {
             {/* Tombol Daftar */}
             <button
               type="submit"
-              className="w-full py-3 bg-red-600 text-white font-medium rounded-lg hover:bg-red-700 transition">
+              className="register-page__submit">
               Daftar
             </button>
 
           </form>
 
           {/* Link Login */}
-          <div className="text-center mt-6">
-            <span className="text-sm text-gray-600">
+          <p className="register-page__login-link">
+            <span>
               Sudah punya akun?{" "}
             </span>
 
             <Link
               to="/login"
-              className="text-sm font-medium text-red-600 hover:text-red-700 transition">
+              >
               Login
             </Link>
-          </div>
+          </p>
 
         </div>
+          </div>
+        </section>
       </div>
-    </div>
+    </main>
   );
 }

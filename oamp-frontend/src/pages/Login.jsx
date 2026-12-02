@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "@/lib/axios";
 import { toast } from "sonner";
+import { BlokiMascot } from "@/pages/Home";
+import "../styles/pages/login.css";
 
 export function Login() {
   const navigate = useNavigate();
@@ -51,85 +53,63 @@ export function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center px-4">
-      <div className="w-full max-w-md">
+    <main className="bb-login">
+      <span className="bb-login__shape bb-login__shape--pink" aria-hidden="true" />
+      <span className="bb-login__shape bb-login__shape--yellow" aria-hidden="true" />
 
-        {/* Card Login */}
-        <div className="bg-card border border-border rounded-2xl shadow-lg p-6 sm:p-8">
+      <div className="bb-login__layout">
+        <section className="bb-login__welcome" aria-labelledby="bb-login-title">
+          <span className="bb-login__badge">Otak Atik Merah Putih</span>
+          <h1 id="bb-login-title">Mari kembali bermain,<br /><span>BRAINBLOCK AI!</span></h1>
+          <p className="bb-login__description">Masukan detail akunmu untuk melanjutkan petualangan menyusun balok merah putih bersama Bloki.</p>
 
-          <h2 className="text-4xl font-bold text-red-600 text-center mb-6">
-            Login
-          </h2>
+          <div className="bb-login__mascot-row">
+            <BlokiMascot pose="halo" size={260} />
+            <span className="bb-login__speech">Halo, ayo bermain dan belajar!</span>
+          </div>
+        </section>
 
-          <form onSubmit={handleLogin} className="space-y-5">
+        <section className="bb-login__panel" aria-labelledby="bb-login-form-title">
+          <div className="bb-login__card">
+            <h2 id="bb-login-form-title">Login</h2>
+            <p className="bb-login__welcome-copy">Selamat datang kembali! Yuk lanjut bermain.</p>
 
-            {/* Username */}
-            <div>
-              <label
-                htmlFor="username"
-                className="block text-sm font-medium text-foreground mb-2"
-              >
-                Username
-              </label>
+            <form onSubmit={handleLogin} className="bb-login__form">
+              <div className="bb-login__field">
+                <label htmlFor="username">Username</label>
+                <input
+                  id="username"
+                  name="username"
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Masukkan username"
+                  required
+                />
+              </div>
 
-              <input
-                id="username"
-                name="username"
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Masukkan username"
-                required
-                className="w-full px-4 py-3 bg-background text-foreground placeholder:text-muted-foreground border border-border rounded-lg outline-none focus:border-red-600 focus:ring-1 focus:ring-red-600 transition"
-              />
-            </div>
+              <div className="bb-login__field">
+                <label htmlFor="password">Password</label>
+                <input
+                  id="password"
+                  name="password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Masukkan password"
+                  required
+                />
+              </div>
 
-            {/* Password */}
-            <div>
-              <label
-                htmlFor="password"
-                className="block text-sm font-medium text-foreground mb-2"
-              >
-                Password
-              </label>
+              <button type="submit" className="bb-login__submit">Login</button>
+            </form>
 
-              <input
-                id="password"
-                name="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Masukkan password"
-                required
-                className="w-full px-4 py-3 bg-background text-foreground placeholder:text-muted-foreground border border-border rounded-lg outline-none focus:border-red-600 focus:ring-1 focus:ring-red-600 transition"
-              />
-            </div>
-
-            {/* Tombol Login */}
-            <button
-              type="submit"
-              className="w-full py-3 bg-red-600 text-white font-medium rounded-lg hover:bg-red-700 transition"
-            >
-              Login
-            </button>
-
-          </form>
-
-          {/* Belum punya akun */}
-          <div className="text-center mt-6">
-            <p className="text-sm text-muted-foreground">
-              Belum punya akun?{" "}
-              <Link
-                to="/register-participant"
-                className="text-red-600 dark:text-red-500 font-medium hover:text-red-700 transition"
-              >
-                Daftar sekarang
-              </Link>
+            <p className="bb-login__register">Belum punya akun?{" "}
+              <Link to="/register-participant">Daftar sekarang</Link>
             </p>
           </div>
-
-        </div>
+        </section>
       </div>
-    </div>
+    </main>
   );
 }
