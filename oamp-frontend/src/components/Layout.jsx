@@ -295,7 +295,8 @@ export function Layout() {
                     if (userRole === "orang_tua") {
                       return (
                         item.to === "/dashboard" ||
-                        item.to === "/children"
+                        item.to === "/children" ||
+                        item.to === "/export"
                       );
                     }
 

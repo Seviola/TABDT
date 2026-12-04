@@ -100,6 +100,16 @@ type TimeStats struct {
 }
 
 func fetchLeaderboard(limit int, batchID *uint, mode string, schoolID *uint) []LeaderboardEntry {
+	entries, err := fetchLeaderboardWithError(limit, batchID, mode, schoolID)
+	if err != nil {
+		log.Println("LEADERBOARD QUERY ERROR:", err)
+	}
+	return entries
+}
+
+// fetchLeaderboardWithError lets exports fail explicitly when their leaderboard
+// query fails, while existing leaderboard callers retain their response shape.
+func fetchLeaderboardWithError(limit int, batchID *uint, mode string, schoolID *uint) ([]LeaderboardEntry, error) {
 	query := `
         SELECT
             ROW_NUMBER() OVER (ORDER BY sub.score DESC) AS rank,
@@ -129,7 +139,7 @@ func fetchLeaderboard(limit int, batchID *uint, mode string, schoolID *uint) []L
                 total_time,
                 level_reached,
                 dexterity_score,
-                ROUND(score, 2) AS score
+                ROUND(score::numeric, 2) AS score
             FROM game_sessions`
 
 	var args []any
@@ -178,12 +188,12 @@ func fetchLeaderboard(limit int, batchID *uint, mode string, schoolID *uint) []L
 	result := config.DB.Raw(query, args...).Scan(&entries)
 
 	if result.Error != nil {
-		log.Println("LEADERBOARD QUERY ERROR:", result.Error)
 		log.Println("LEADERBOARD QUERY:", query)
 		log.Println("LEADERBOARD ARGS:", args)
+		return nil, result.Error
 	}
 
-	return entries
+	return entries, nil
 }
 
 func fetchPublicLeaderboard(limit int, batchID *uint, mode string) []LeaderboardEntry {

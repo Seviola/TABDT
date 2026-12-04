@@ -12,6 +12,7 @@ import (
 	"oamp-backend/pkg/response"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -20,7 +21,432 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-func ExportExcel(c *gin.Context) {	
+type sessionTimeHistory struct {
+	Training    []model.GameSession
+	Competition []model.GameSession
+}
+
+const maxExcelColumns = 16384
+
+// fetchExportSessionHistories loads every stored session for the selected
+// participants and keeps each mode in stable chronological order.
+func fetchExportSessionHistories(participants []model.Participant) (map[string]sessionTimeHistory, error) {
+	histories := make(map[string]sessionTimeHistory, len(participants))
+	if len(participants) == 0 {
+		return histories, nil
+	}
+
+	participantIDs := make([]uint, 0, len(participants))
+	uidByParticipantID := make(map[uint]string, len(participants))
+	for _, participant := range participants {
+		participantIDs = append(participantIDs, participant.ID)
+		uidByParticipantID[participant.ID] = participant.UID
+	}
+
+	var sessions []model.GameSession
+	if err := config.DB.Where("participant_id IN ?", participantIDs).
+		Order("created_at ASC").Order("id ASC").Find(&sessions).Error; err != nil {
+		return nil, err
+	}
+
+	histories = groupExportSessionHistories(sessions, uidByParticipantID)
+	trainingCount, competitionCount := 0, 0
+	for _, history := range histories {
+		trainingCount += len(history.Training)
+		competitionCount += len(history.Competition)
+	}
+	log.Printf("[export-history] fetched=%d training=%d competition=%d participants=%d", len(sessions), trainingCount, competitionCount, len(participants))
+	return histories, nil
+}
+
+func fetchParticipantSchoolNames(participants []model.Participant) (map[uint]string, error) {
+	schoolNames := make(map[uint]string, len(participants))
+	if len(participants) == 0 {
+		return schoolNames, nil
+	}
+
+	participantIDs := make([]uint, 0, len(participants))
+	for _, participant := range participants {
+		participantIDs = append(participantIDs, participant.ID)
+	}
+
+	var rows []struct {
+		ParticipantID uint   `gorm:"column:participant_id"`
+		SchoolName    string `gorm:"column:school_name"`
+	}
+	err := config.DB.Table("participants AS p").
+		Select("p.id AS participant_id, COALESCE(NULLIF(s.name, ''), '-') AS school_name").
+		Joins("LEFT JOIN schools AS s ON s.id = p.school_id").
+		Where("p.id IN ?", participantIDs).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+
+	for _, row := range rows {
+		schoolNames[row.ParticipantID] = row.SchoolName
+	}
+	return schoolNames, nil
+}
+
+func groupExportSessionHistories(sessions []model.GameSession, uidByParticipantID map[uint]string) map[string]sessionTimeHistory {
+	sort.SliceStable(sessions, func(i, j int) bool {
+		if sessions[i].CreatedAt.Equal(sessions[j].CreatedAt) {
+			return sessions[i].ID < sessions[j].ID
+		}
+		return sessions[i].CreatedAt.Before(sessions[j].CreatedAt)
+	})
+	histories := make(map[string]sessionTimeHistory)
+	for _, session := range sessions {
+		uid := uidByParticipantID[session.ParticipantID]
+		if uid == "" {
+			log.Printf("[export-history] skipping session id=%d: participant UID not found", session.ID)
+			continue
+		}
+		history := histories[uid]
+		switch strings.ToLower(strings.TrimSpace(session.Mode)) {
+		case "training", "normal", "latihan":
+			history.Training = append(history.Training, session)
+		case "competition", "tournament", "kompetisi":
+			history.Competition = append(history.Competition, session)
+		default:
+			log.Printf("[export-history] skipping session id=%d uid=%s: unrecognized mode %q", session.ID, uid, session.Mode)
+			continue
+		}
+		histories[uid] = history
+	}
+	return histories
+}
+
+func writeLeaderboardHistoryColumns(f *excelize.File, sheet string, entries []LeaderboardEntry, participants []model.Participant, histories map[string]sessionTimeHistory, headerStyle int) error {
+	maxTraining, maxCompetition := exportHistoryColumnCounts(participants, histories)
+	if maxTraining+maxCompetition > maxExcelColumns-11 {
+		return fmt.Errorf("riwayat sesi membutuhkan %d kolom tambahan; batas Excel adalah %d kolom", maxTraining+maxCompetition, maxExcelColumns-11)
+	}
+
+	col := 12 // The existing Leaderboard fields occupy columns A:K.
+	for attempt := 1; attempt <= maxTraining; attempt++ {
+		cell, err := excelize.CoordinatesToCellName(col, 1)
+		if err != nil {
+			return fmt.Errorf("buat kolom riwayat latihan ke-%d: %w", attempt, err)
+		}
+		if err := f.SetCellValue(sheet, cell, fmt.Sprintf("TotalTimeLatihan%d", attempt)); err != nil {
+			return fmt.Errorf("tulis kolom riwayat latihan ke-%d: %w", attempt, err)
+		}
+		col++
+	}
+	for attempt := 1; attempt <= maxCompetition; attempt++ {
+		cell, err := excelize.CoordinatesToCellName(col, 1)
+		if err != nil {
+			return fmt.Errorf("buat kolom riwayat kompetisi ke-%d: %w", attempt, err)
+		}
+		if err := f.SetCellValue(sheet, cell, fmt.Sprintf("TotalTimeKompetisi%d", attempt)); err != nil {
+			return fmt.Errorf("tulis kolom riwayat kompetisi ke-%d: %w", attempt, err)
+		}
+		col++
+	}
+	if col > 12 && headerStyle != 0 {
+		lastHeader, err := excelize.CoordinatesToCellName(col-1, 1)
+		if err != nil {
+			return fmt.Errorf("tentukan rentang header riwayat sesi: %w", err)
+		}
+		if err := f.SetCellStyle(sheet, "A1", lastHeader, headerStyle); err != nil {
+			return fmt.Errorf("atur gaya header riwayat sesi: %w", err)
+		}
+	}
+
+	for i, entry := range entries {
+		history := histories[entry.UID]
+		row := i + 2
+		col = 12
+		for _, session := range history.Training {
+			cell, err := excelize.CoordinatesToCellName(col, row)
+			if err != nil {
+				return fmt.Errorf("buat sel durasi latihan UID %s percobaan %d: %w", entry.UID, col-11, err)
+			}
+			if err := f.SetCellValue(sheet, cell, session.TotalTime); err != nil {
+				return fmt.Errorf("tulis durasi latihan UID %s percobaan %d: %w", entry.UID, col-11, err)
+			}
+			col++
+		}
+		col = 12 + maxTraining
+		for _, session := range history.Competition {
+			cell, err := excelize.CoordinatesToCellName(col, row)
+			if err != nil {
+				return fmt.Errorf("buat sel durasi kompetisi UID %s percobaan %d: %w", entry.UID, col-11-maxTraining, err)
+			}
+			if err := f.SetCellValue(sheet, cell, session.TotalTime); err != nil {
+				return fmt.Errorf("tulis durasi kompetisi UID %s percobaan %d: %w", entry.UID, col-11-maxTraining, err)
+			}
+			col++
+		}
+	}
+	return nil
+}
+
+func exportHistoryColumnCounts(participants []model.Participant, histories map[string]sessionTimeHistory) (int, int) {
+	maxTraining, maxCompetition := 0, 0
+	for _, participant := range participants {
+		history := histories[participant.UID]
+		if len(history.Training) > maxTraining {
+			maxTraining = len(history.Training)
+		}
+		if len(history.Competition) > maxCompetition {
+			maxCompetition = len(history.Competition)
+		}
+	}
+	return maxTraining, maxCompetition
+}
+
+func appendAdminSchoolColumn(f *excelize.File, sheet, role string, participants []model.Participant, histories map[string]sessionTimeHistory, schoolNames map[uint]string, headerStyle int) error {
+	if role != "admin" {
+		return nil
+	}
+
+	maxTraining, maxCompetition := exportHistoryColumnCounts(participants, histories)
+	column := 12 + maxTraining + maxCompetition
+	if column > maxExcelColumns {
+		return fmt.Errorf("kolom Asal Sekolah melewati batas maksimal %d kolom Excel", maxExcelColumns)
+	}
+
+	headerCell, err := excelize.CoordinatesToCellName(column, 1)
+	if err != nil {
+		return fmt.Errorf("tentukan kolom Asal Sekolah: %w", err)
+	}
+	if err := f.SetCellValue(sheet, headerCell, "Asal Sekolah"); err != nil {
+		return fmt.Errorf("tulis header Asal Sekolah: %w", err)
+	}
+	if headerStyle != 0 {
+		if err := f.SetCellStyle(sheet, headerCell, headerCell, headerStyle); err != nil {
+			return fmt.Errorf("atur gaya header Asal Sekolah: %w", err)
+		}
+	}
+
+	for i, participant := range participants {
+		name := strings.TrimSpace(schoolNames[participant.ID])
+		if name == "" {
+			name = "-"
+		}
+		cell, err := excelize.CoordinatesToCellName(column, i+2)
+		if err != nil {
+			return fmt.Errorf("tentukan sel Asal Sekolah peserta %s: %w", participant.UID, err)
+		}
+		if err := f.SetCellValue(sheet, cell, name); err != nil {
+			return fmt.Errorf("tulis Asal Sekolah peserta %s: %w", participant.UID, err)
+		}
+	}
+	return nil
+}
+
+func populateLeaderboardSheet(f *excelize.File, sheet string, entries []LeaderboardEntry, participants []model.Participant, histories map[string]sessionTimeHistory, headerStyle int) error {
+	return populateLeaderboardSheetRows(f, sheet, entries, participants, histories, headerStyle, false)
+}
+
+func populateLeaderboardSheetWithAllParticipants(f *excelize.File, sheet string, entries []LeaderboardEntry, participants []model.Participant, histories map[string]sessionTimeHistory, headerStyle int) error {
+	return populateLeaderboardSheetRows(f, sheet, entries, participants, histories, headerStyle, true)
+}
+
+func populateLeaderboardSheetRows(f *excelize.File, sheet string, entries []LeaderboardEntry, participants []model.Participant, histories map[string]sessionTimeHistory, headerStyle int, includeAllParticipants bool) error {
+	rowHasResult := make([]bool, len(entries))
+	for i := range rowHasResult {
+		rowHasResult[i] = true
+	}
+	if includeAllParticipants {
+		entries, rowHasResult = alignLeaderboardEntriesToParticipants(participants, entries)
+	}
+
+	headers := []string{"Rank", "Name", "UID", "Gender", "Grade", "Age", "Score", "TotalTime", "LevelReached", "VisuoSpatialFit", "DexterityScore"}
+	lastHeader, err := excelize.CoordinatesToCellName(len(headers), 1)
+	if err != nil {
+		return err
+	}
+	for i, header := range headers {
+		cell, err := excelize.CoordinatesToCellName(i+1, 1)
+		if err != nil {
+			return err
+		}
+		if err := f.SetCellValue(sheet, cell, header); err != nil {
+			return err
+		}
+	}
+	if headerStyle != 0 {
+		if err := f.SetCellStyle(sheet, "A1", lastHeader, headerStyle); err != nil {
+			return err
+		}
+	}
+	for i, entry := range entries {
+		row := i + 2
+		var values []interface{}
+		if rowHasResult[i] {
+			values = []interface{}{entry.Rank, entry.Name, entry.UID, entry.Gender, entry.Grade, entry.Age, entry.Score, entry.TotalTime, entry.LevelReached, entry.VisuoSpatialFit, entry.DexterityScore}
+		} else {
+			participant := participants[i]
+			values = []interface{}{"", participant.Name, participant.UID, participant.Gender, participant.Grade, participant.Age, "", "", "", "", ""}
+		}
+		for col, value := range values {
+			cell, err := excelize.CoordinatesToCellName(col+1, row)
+			if err != nil {
+				return err
+			}
+			if err := f.SetCellValue(sheet, cell, value); err != nil {
+				return err
+			}
+		}
+	}
+	return writeLeaderboardHistoryColumns(f, sheet, entries, participants, histories, headerStyle)
+}
+
+func alignLeaderboardEntriesToParticipants(participants []model.Participant, entries []LeaderboardEntry) ([]LeaderboardEntry, []bool) {
+	entriesByID := make(map[uint]LeaderboardEntry, len(entries))
+	entriesByUID := make(map[string]LeaderboardEntry, len(entries))
+	for _, entry := range entries {
+		if _, exists := entriesByID[entry.ParticipantID]; !exists {
+			entriesByID[entry.ParticipantID] = entry
+		}
+		if _, exists := entriesByUID[entry.UID]; !exists {
+			entriesByUID[entry.UID] = entry
+		}
+	}
+
+	orderedEntries := make([]LeaderboardEntry, 0, len(participants))
+	rowHasResult := make([]bool, 0, len(participants))
+	for _, participant := range participants {
+		entry, hasResult := entriesByID[participant.ID]
+		if !hasResult {
+			entry, hasResult = entriesByUID[participant.UID]
+		}
+		if !hasResult {
+			entry = LeaderboardEntry{
+				ParticipantID: participant.ID,
+				UID:           participant.UID,
+				Name:          participant.Name,
+				Gender:        participant.Gender,
+				Grade:         participant.Grade,
+				Age:           participant.Age,
+			}
+		}
+		orderedEntries = append(orderedEntries, entry)
+		rowHasResult = append(rowHasResult, hasResult)
+	}
+	return orderedEntries, rowHasResult
+}
+
+func sortParticipantsForExcel(participants []model.Participant) {
+	sort.SliceStable(participants, func(i, j int) bool {
+		leftGrade, leftHasNumber := gradeSortNumber(participants[i].Grade)
+		rightGrade, rightHasNumber := gradeSortNumber(participants[j].Grade)
+		if leftHasNumber != rightHasNumber {
+			return leftHasNumber
+		}
+		if leftHasNumber && leftGrade != rightGrade {
+			if len(leftGrade) != len(rightGrade) {
+				return len(leftGrade) < len(rightGrade)
+			}
+			return leftGrade < rightGrade
+		}
+
+		leftGradeText := strings.ToLower(strings.TrimSpace(participants[i].Grade))
+		rightGradeText := strings.ToLower(strings.TrimSpace(participants[j].Grade))
+		if leftGradeText != rightGradeText {
+			return leftGradeText < rightGradeText
+		}
+
+		leftName := strings.ToLower(strings.TrimSpace(participants[i].Name))
+		rightName := strings.ToLower(strings.TrimSpace(participants[j].Name))
+		if leftName != rightName {
+			return leftName < rightName
+		}
+		if participants[i].UID != participants[j].UID {
+			return participants[i].UID < participants[j].UID
+		}
+		return participants[i].ID < participants[j].ID
+	})
+}
+
+func gradeSortNumber(grade string) (string, bool) {
+	grade = strings.TrimSpace(grade)
+	for start := 0; start < len(grade); start++ {
+		if grade[start] < '0' || grade[start] > '9' {
+			continue
+		}
+		end := start
+		for end < len(grade) && grade[end] >= '0' && grade[end] <= '9' {
+			end++
+		}
+		number := strings.TrimLeft(grade[start:end], "0")
+		if number == "" {
+			number = "0"
+		}
+		return number, true
+	}
+	return "", false
+}
+
+func appendLeaderboardSheet(f *excelize.File, entries []LeaderboardEntry, participants []model.Participant, histories map[string]sessionTimeHistory) error {
+	sheet := "Leaderboard"
+	if _, err := f.NewSheet(sheet); err != nil {
+		return err
+	}
+	return populateLeaderboardSheet(f, sheet, entries, participants, histories, 0)
+}
+
+func appendLeaderboardSheetWithAllParticipants(f *excelize.File, entries []LeaderboardEntry, participants []model.Participant, histories map[string]sessionTimeHistory) error {
+	sheet := "Leaderboard"
+	if _, err := f.NewSheet(sheet); err != nil {
+		return err
+	}
+	return populateLeaderboardSheetWithAllParticipants(f, sheet, entries, participants, histories, 0)
+}
+
+func appendParticipantsSheet(f *excelize.File, participants []model.Participant) {
+	sheet := "Participants"
+	f.NewSheet(sheet)
+	headers := []string{"ID", "UID", "Name", "Age", "Grade", "Gender", "Height", "Weight", "HeartRate", "GripStrength", "Dexterity"}
+	for i, header := range headers {
+		cell, _ := excelize.CoordinatesToCellName(i+1, 1)
+		f.SetCellValue(sheet, cell, header)
+	}
+	for i, participant := range participants {
+		row := i + 2
+		values := []interface{}{participant.ID, participant.UID, participant.Name, participant.Age, participant.Grade, participant.Gender, participant.Height, participant.Weight, participant.HeartRate, participant.GripStrength, participant.Dexterity}
+		for col, value := range values {
+			cell, _ := excelize.CoordinatesToCellName(col+1, row)
+			f.SetCellValue(sheet, cell, value)
+		}
+	}
+}
+
+func exportLeaderboardSchoolID(c *gin.Context) *uint {
+	var leaderboardSchoolID *uint
+	roleValue, roleExists := c.Get("role")
+	schoolValue, schoolExists := c.Get("school_id")
+	if !roleExists {
+		return nil
+	}
+	role, _ := roleValue.(string)
+	if role == "admin" {
+		adminSchoolID := uint(0)
+		return &adminSchoolID
+	}
+	if (role == "guru" || role == "orang_tua") && schoolExists && schoolValue != nil {
+		switch id := schoolValue.(type) {
+		case float64:
+			schoolID := uint(id)
+			leaderboardSchoolID = &schoolID
+		case uint:
+			leaderboardSchoolID = &id
+		case int:
+			schoolID := uint(id)
+			leaderboardSchoolID = &schoolID
+		case int64:
+			schoolID := uint(id)
+			leaderboardSchoolID = &schoolID
+		}
+	}
+	return leaderboardSchoolID
+}
+
+func ExportExcel(c *gin.Context) {
 	where, args, ok := getExportFilter(c)
 	if !ok {
 		response.Error(c, http.StatusForbidden, "Akun tidak memiliki akses export")
@@ -39,56 +465,11 @@ func ExportExcel(c *gin.Context) {
 	sheetLeaderboard := "Leaderboard"
 	f.SetSheetName("Sheet1", sheetLeaderboard)
 
-	lbHeaders := []string{"Rank", "Name", "UID", "Gender", "Grade", "Age", "Score", "TotalTime", "LevelReached", "VisuoSpatialFit", "DexterityScore"}
-	for i, h := range lbHeaders {
-		cell, _ := excelize.CoordinatesToCellName(i+1, 1)
-		f.SetCellValue(sheetLeaderboard, cell, h)
-	}
-	f.SetCellStyle(sheetLeaderboard, "A1", fmt.Sprintf("%c1", 'A'+len(lbHeaders)-1), headerStyle)
-
-	var leaderboardSchoolID *uint
-
-	roleValue, roleExists := c.Get("role")
-	schoolValue, schoolExists := c.Get("school_id")
-
-	if roleExists {
-		role, _ := roleValue.(string)
-
-		if role == "admin" {
-			// 0 = semua data sekolah, bukan data umum
-			adminSchoolID := uint(0)
-			leaderboardSchoolID = &adminSchoolID
-		} else if (role == "guru" || role == "orang_tua") && schoolExists && schoolValue != nil {
-			switch id := schoolValue.(type) {
-			case float64:
-				schoolID := uint(id)
-				leaderboardSchoolID = &schoolID
-			case uint:
-				leaderboardSchoolID = &id
-			case int:
-				schoolID := uint(id)
-				leaderboardSchoolID = &schoolID
-			case int64:
-				schoolID := uint(id)
-				leaderboardSchoolID = &schoolID
-			}
-		}
-	}
-
-	entries := fetchLeaderboard(0, nil, "", leaderboardSchoolID)
-	for i, e := range entries {
-		row := i + 2
-		f.SetCellValue(sheetLeaderboard, fmt.Sprintf("A%d", row), e.Rank)
-		f.SetCellValue(sheetLeaderboard, fmt.Sprintf("B%d", row), e.Name)
-		f.SetCellValue(sheetLeaderboard, fmt.Sprintf("C%d", row), e.UID)
-		f.SetCellValue(sheetLeaderboard, fmt.Sprintf("D%d", row), e.Gender)
-		f.SetCellValue(sheetLeaderboard, fmt.Sprintf("E%d", row), e.Grade)
-		f.SetCellValue(sheetLeaderboard, fmt.Sprintf("F%d", row), e.Age)
-		f.SetCellValue(sheetLeaderboard, fmt.Sprintf("G%d", row), e.Score)
-		f.SetCellValue(sheetLeaderboard, fmt.Sprintf("H%d", row), e.TotalTime)
-		f.SetCellValue(sheetLeaderboard, fmt.Sprintf("I%d", row), e.LevelReached)
-		f.SetCellValue(sheetLeaderboard, fmt.Sprintf("J%d", row), e.VisuoSpatialFit)
-		f.SetCellValue(sheetLeaderboard, fmt.Sprintf("K%d", row), e.DexterityScore)
+	entries, err := fetchLeaderboardWithError(0, nil, "", exportLeaderboardSchoolID(c))
+	if err != nil {
+		log.Printf("[export-excel] leaderboard query failed: %v", err)
+		response.Error(c, http.StatusInternalServerError, "Gagal mengambil data leaderboard untuk export")
+		return
 	}
 
 	sheetParticipants := "Participants"
@@ -109,7 +490,32 @@ func ExportExcel(c *gin.Context) {
 		response.Error(c, http.StatusInternalServerError, "Gagal mengambil data peserta")
 		return
 	}
+	sortParticipantsForExcel(participants)
 	log.Printf("[export-excel] participants filtered=%d", len(participants))
+	roleValue, _ := c.Get("role")
+	role, _ := roleValue.(string)
+	var schoolNames map[uint]string
+	if role == "admin" {
+		schoolNames, err = fetchParticipantSchoolNames(participants)
+		if err != nil {
+			log.Printf("[export-excel] school name query failed: %v", err)
+			response.Error(c, http.StatusInternalServerError, "Gagal mengambil asal sekolah peserta")
+			return
+		}
+	}
+	histories, err := fetchExportSessionHistories(participants)
+	if err != nil {
+		response.Error(c, http.StatusInternalServerError, "Gagal mengambil riwayat waktu sesi")
+		return
+	}
+	if err := populateLeaderboardSheetWithAllParticipants(f, sheetLeaderboard, entries, participants, histories, headerStyle); err != nil {
+		response.Error(c, http.StatusInternalServerError, "Gagal menambahkan riwayat waktu ke sheet Leaderboard")
+		return
+	}
+	if err := appendAdminSchoolColumn(f, sheetLeaderboard, role, participants, histories, schoolNames, headerStyle); err != nil {
+		response.Error(c, http.StatusInternalServerError, "Gagal menambahkan asal sekolah ke sheet Leaderboard")
+		return
+	}
 
 	for i, p := range participants {
 		row := i + 2
@@ -137,7 +543,7 @@ func ExportExcel(c *gin.Context) {
 	f.SetCellStyle(sheetSessions, "A1", fmt.Sprintf("%c1", 'A'+len(sHeaders)-1), headerStyle)
 
 	var sessions []model.GameSession
-		if len(participants) > 0 {
+	if len(participants) > 0 {
 		participantIDs := make([]uint, 0, len(participants))
 
 		for _, participant := range participants {
@@ -233,35 +639,23 @@ func ExportExcel(c *gin.Context) {
 }
 
 func ExportPDF(c *gin.Context) {
-	var leaderboardSchoolID *uint
-
-	roleValue, roleExists := c.Get("role")
-	schoolValue, schoolExists := c.Get("school_id")
-
-	if roleExists {
-		role, _ := roleValue.(string)
-
-		if role == "admin" {
-			adminSchoolID := uint(0)
-			leaderboardSchoolID = &adminSchoolID
-		} else if (role == "guru" || role == "orang_tua") && schoolExists && schoolValue != nil {
-			switch id := schoolValue.(type) {
-			case float64:
-				schoolID := uint(id)
-				leaderboardSchoolID = &schoolID
-			case uint:
-				leaderboardSchoolID = &id
-			case int:
-				schoolID := uint(id)
-				leaderboardSchoolID = &schoolID
-			case int64:
-				schoolID := uint(id)
-				leaderboardSchoolID = &schoolID
-			}
-		}
+	where, args, ok := getExportFilter(c)
+	if !ok {
+		// Keep ExportPDF's prior public-scope fallback when no recognized
+		// school scope is available.
+		where, args = "school_id IS NULL", nil
 	}
-
-	entries := fetchLeaderboard(0, nil, "", leaderboardSchoolID)
+	var participants []model.Participant
+	if err := config.DB.Where(where, args...).Order("id asc").Find(&participants).Error; err != nil {
+		response.Error(c, http.StatusInternalServerError, "Gagal mengambil data peserta")
+		return
+	}
+	histories, err := fetchExportSessionHistories(participants)
+	if err != nil {
+		response.Error(c, http.StatusInternalServerError, "Gagal mengambil riwayat waktu sesi")
+		return
+	}
+	entries := fetchLeaderboard(0, nil, "", exportLeaderboardSchoolID(c))
 
 	pdf := gofpdf.New("L", "mm", "A4", "")
 	pdf.AddPage()
@@ -307,6 +701,64 @@ func ExportPDF(c *gin.Context) {
 		}
 	}
 
+	// Keep the existing compact leaderboard page and add a chronological detail
+	// page so all attempts remain readable without squeezing dynamic columns.
+	pdf.AddPage()
+	pdf.SetFont("Helvetica", "B", 14)
+	pdf.Cell(0, 10, "Riwayat Durasi Sesi")
+	pdf.Ln(13)
+	pdf.SetFont("Helvetica", "B", 9)
+	pdf.SetFillColor(200, 200, 200)
+	for _, cell := range []struct {
+		width float64
+		label string
+	}{{14, "Rank"}, {28, "UID"}, {48, "Name"}, {26, "Mode"}, {20, "Attempt"}, {40, "Waktu Sesi"}, {25, "TotalTime"}} {
+		pdf.CellFormat(cell.width, 7, cell.label, "1", 0, "C", true, 0, "")
+	}
+	pdf.Ln(-1)
+	pdf.SetFont("Helvetica", "", 8)
+	rankByUID := make(map[string]int, len(entries))
+	for _, entry := range entries {
+		rankByUID[entry.UID] = entry.Rank
+	}
+	for participantIndex, participant := range participants {
+		history := histories[participant.UID]
+		attempt := 0
+		if len(history.Training) == 0 && len(history.Competition) == 0 {
+			if participantIndex%2 == 0 {
+				pdf.SetFillColor(255, 255, 255)
+			} else {
+				pdf.SetFillColor(240, 240, 240)
+			}
+			cells := []string{fmt.Sprintf("%d", rankByUID[participant.UID]), participant.UID, participant.Name, "", "", "", ""}
+			widths := []float64{14, 28, 48, 26, 20, 40, 25}
+			for i, value := range cells {
+				pdf.CellFormat(widths[i], 6, value, "1", 0, "C", true, 0, "")
+			}
+			pdf.Ln(-1)
+			continue
+		}
+		for _, group := range []struct {
+			mode     string
+			sessions []model.GameSession
+		}{{"Latihan", history.Training}, {"Kompetisi", history.Competition}} {
+			for i, session := range group.sessions {
+				attempt++
+				if attempt%2 == 0 {
+					pdf.SetFillColor(255, 255, 255)
+				} else {
+					pdf.SetFillColor(240, 240, 240)
+				}
+				cells := []string{fmt.Sprintf("%d", rankByUID[participant.UID]), participant.UID, participant.Name, group.mode, fmt.Sprintf("%d", i+1), session.CreatedAt.Format("02/01/2006 15:04:05"), fmt.Sprintf("%.2f", session.TotalTime)}
+				widths := []float64{14, 28, 48, 26, 20, 40, 25}
+				for i, value := range cells {
+					pdf.CellFormat(widths[i], 6, value, "1", 0, "C", true, 0, "")
+				}
+				pdf.Ln(-1)
+			}
+		}
+	}
+
 	var buf bytes.Buffer
 	if err := pdf.Output(&buf); err != nil {
 		response.Error(c, http.StatusInternalServerError, "Failed to generate PDF")
@@ -328,7 +780,7 @@ func ExportRapor(c *gin.Context) {
 	}
 
 	var sessions []model.GameSession
-	config.DB.Where("participant_id = ?", participant.ID).Order("created_at asc").Find(&sessions)
+	config.DB.Where("participant_id = ?", participant.ID).Order("created_at asc").Order("id asc").Find(&sessions)
 
 	var result model.GameResult
 	config.DB.Where("uid = ?", uid).First(&result)
@@ -375,8 +827,12 @@ func ExportRapor(c *gin.Context) {
 	var maxLevel int
 	var avgCognitive int
 	for _, s := range sessions {
-		if s.Score > bestScore { bestScore = s.Score }
-		if s.LevelReached > maxLevel { maxLevel = s.LevelReached }
+		if s.Score > bestScore {
+			bestScore = s.Score
+		}
+		if s.LevelReached > maxLevel {
+			maxLevel = s.LevelReached
+		}
 	}
 	if result.UID != "" {
 		avgCognitive = int(result.CognitiveAge)
@@ -444,14 +900,18 @@ func ExportRapor(c *gin.Context) {
 		tasks := []float64{result.Task01, result.Task02, result.Task03, result.Task04, result.Task05, result.Task06, result.Task07, result.Task08}
 		for i := 0; i < 8; i++ {
 			col := i % 4
-			if col == 0 { pdf.SetX(15) }
+			if col == 0 {
+				pdf.SetX(15)
+			}
 			pdf.SetFont("Helvetica", "B", 9)
 			pdf.SetTextColor(red[0], red[1], red[2])
 			pdf.CellFormat(10, 6, fmt.Sprintf("L%d", i+1), "", 0, "L", false, 0, "")
 			pdf.SetFont("Helvetica", "", 9)
 			pdf.SetTextColor(30, 30, 30)
 			pdf.CellFormat(32, 6, fmt.Sprintf("%.2fs", tasks[i]), "", 0, "L", false, 0, "")
-			if col == 3 { pdf.Ln(7) }
+			if col == 3 {
+				pdf.Ln(7)
+			}
 		}
 		pdf.Ln(12)
 	}
@@ -462,8 +922,8 @@ func ExportRapor(c *gin.Context) {
 		pdf.Cell(0, 7, fmt.Sprintf("Riwayat Permainan (%d sesi)", len(sessions)))
 		pdf.Ln(9)
 
-		hdr := []string{"#", "Tanggal", "Mode", "Level", "Skor"}
-		hdrW := []float64{8, 40, 22, 15, 25}
+		hdr := []string{"#", "Tanggal", "Mode", "Level", "TotalTime", "Skor"}
+		hdrW := []float64{8, 38, 22, 15, 25, 22}
 		pdf.SetFillColor(red[0], red[1], red[2])
 		pdf.SetTextColor(255, 255, 255)
 		pdf.SetFont("Helvetica", "B", 9)
@@ -475,12 +935,17 @@ func ExportRapor(c *gin.Context) {
 		pdf.SetTextColor(30, 30, 30)
 		pdf.SetFont("Helvetica", "", 9)
 		for i, s := range sessions {
-			if i%2 == 0 { pdf.SetFillColor(254, 242, 242) } else { pdf.SetFillColor(255, 255, 255) }
+			if i%2 == 0 {
+				pdf.SetFillColor(254, 242, 242)
+			} else {
+				pdf.SetFillColor(255, 255, 255)
+			}
 			row := []string{
 				fmt.Sprintf("%d", i+1),
 				s.CreatedAt.Format("02/01/06 15:04"),
 				s.Mode,
 				fmt.Sprintf("%d", s.LevelReached),
+				fmt.Sprintf("%.2f", s.TotalTime),
 				fmt.Sprintf("%.0f", s.Score),
 			}
 			for j, val := range row {
@@ -540,12 +1005,12 @@ func ifPositive(value float64, format, fallback string) string {
 
 // ExportCSV — GET /api/v1/export/csv — downloadable ZIP of all data tables as CSV
 func ExportCSV(c *gin.Context) {
-        f := excelize.NewFile()
-        defer f.Close()
+	f := excelize.NewFile()
+	defer f.Close()
 
 	// Sheet: GameResults (raw per-level data)
 	f.SetSheetName("Sheet1", "GameResults")
-	rHeaders := []string{"UID","Mode","NickName","Gender","Age","Task01","Task02","Task03","Task04","Task05","Task06","Task07","Task08","TaskAvg","CognitiveAge","VisuoSpatial","CogAgeList","VariantList","ClientTs","CreatedAt"}
+	rHeaders := []string{"UID", "Mode", "NickName", "Gender", "Age", "Task01", "Task02", "Task03", "Task04", "Task05", "Task06", "Task07", "Task08", "TaskAvg", "CognitiveAge", "VisuoSpatial", "CogAgeList", "VariantList", "ClientTs", "CreatedAt"}
 	for i, h := range rHeaders {
 		cell, _ := excelize.CoordinatesToCellName(i+1, 1)
 		f.SetCellValue("GameResults", cell, h)
@@ -566,6 +1031,7 @@ func ExportCSV(c *gin.Context) {
 		response.Error(c, http.StatusInternalServerError, "Gagal mengambil data peserta")
 		return
 	}
+	sortParticipantsForExcel(participants)
 
 	participantUIDs := make([]string, 0, len(participants))
 	for _, participant := range participants {
@@ -582,6 +1048,16 @@ func ExportCSV(c *gin.Context) {
 			return
 		}
 	}
+	histories, err := fetchExportSessionHistories(participants)
+	if err != nil {
+		response.Error(c, http.StatusInternalServerError, "Gagal mengambil riwayat waktu sesi")
+		return
+	}
+	if err := appendLeaderboardSheetWithAllParticipants(f, fetchLeaderboard(0, nil, "", exportLeaderboardSchoolID(c)), participants, histories); err != nil {
+		response.Error(c, http.StatusInternalServerError, "Gagal menambahkan riwayat waktu ke sheet Leaderboard")
+		return
+	}
+	appendParticipantsSheet(f, participants)
 
 	log.Printf("[export-csv] participants filtered=%d, results filtered=%d",
 		len(participants),
@@ -615,7 +1091,7 @@ func ExportCSV(c *gin.Context) {
 
 	// Sheet: Sessions
 	f.NewSheet("Sessions")
-	sHeaders := []string{"ID","ParticipantID","Mode","LevelReached","TotalTime","CognitiveAge","VisuoSpatialFit","DexterityScore","Score","CreatedAt"}
+	sHeaders := []string{"ID", "ParticipantID", "Mode", "LevelReached", "TotalTime", "CognitiveAge", "VisuoSpatialFit", "DexterityScore", "Score", "CreatedAt"}
 	for i, h := range sHeaders {
 		cell, _ := excelize.CoordinatesToCellName(i+1, 1)
 		f.SetCellValue("Sessions", cell, h)
@@ -676,7 +1152,7 @@ func SendExportToTelegram(c *gin.Context) {
 	defer f.Close()
 
 	f.SetSheetName("Sheet1", "GameResults")
-	rHeaders := []string{"UID","Mode","NickName","Gender","Age","Task01","Task02","Task03","Task04","Task05","Task06","Task07","Task08","TaskAvg","CognitiveAge","VisuoSpatial","CogAgeList","VariantList","ClientTs","CreatedAt"}
+	rHeaders := []string{"UID", "Mode", "NickName", "Gender", "Age", "Task01", "Task02", "Task03", "Task04", "Task05", "Task06", "Task07", "Task08", "TaskAvg", "CognitiveAge", "VisuoSpatial", "CogAgeList", "VariantList", "ClientTs", "CreatedAt"}
 	for i, h := range rHeaders {
 		cell, _ := excelize.CoordinatesToCellName(i+1, 1)
 		f.SetCellValue("GameResults", cell, h)
@@ -713,6 +1189,16 @@ func SendExportToTelegram(c *gin.Context) {
 			return
 		}
 	}
+	histories, err := fetchExportSessionHistories(participants)
+	if err != nil {
+		response.Error(c, http.StatusInternalServerError, "Gagal mengambil riwayat waktu sesi")
+		return
+	}
+	if err := appendLeaderboardSheet(f, fetchLeaderboard(0, nil, "", exportLeaderboardSchoolID(c)), participants, histories); err != nil {
+		response.Error(c, http.StatusInternalServerError, "Gagal menambahkan riwayat waktu ke sheet Leaderboard")
+		return
+	}
+	appendParticipantsSheet(f, participants)
 
 	log.Printf(
 		"[export-telegram] participants filtered=%d, results filtered=%d",
