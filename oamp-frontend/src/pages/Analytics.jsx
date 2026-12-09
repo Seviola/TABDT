@@ -376,6 +376,131 @@ function TotalTimeAttemptChart({ sessions }) {
   );
 }
 
+function PlayingTimeSummary({ sessions }) {
+  const taskKeys = [
+    "task01", "task02", "task03", "task04",
+    "task05", "task06", "task07", "task08",
+  ];
+  const validAttempts = (sessions || [])
+    .map((session, index) => {
+      const taskTimes = taskKeys.map((key) => session?.[key]);
+      const hasCompleteValidTimes = taskTimes.every((value) =>
+        value !== null &&
+        value !== undefined &&
+        value !== "" &&
+        Number.isFinite(Number(value)) &&
+        Number(value) > 0
+      );
+
+      return hasCompleteValidTimes
+        ? {
+            attempt: index + 1,
+            totalTime: taskTimes.reduce((sum, value) => sum + Number(value), 0),
+          }
+        : null;
+    })
+    .filter(Boolean);
+
+  const formatSeconds = (value) =>
+    `${new Intl.NumberFormat("id-ID", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value)} detik`;
+
+  const metricCard = (label, value, detail) => (
+    <div key={label} className="rounded-xl border border-border bg-card p-4">
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+      <p className="mt-1 text-xl font-bold tabular-nums text-foreground">
+        {value}
+      </p>
+      <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
+    </div>
+  );
+
+  if (validAttempts.length === 0) {
+    return (
+      <Card className="border border-border shadow-sm">
+        <CardHeader className="bg-muted border-b border-border py-4">
+          <CardTitle className="flex items-center gap-2 text-foreground text-base">
+            <Clock className="h-5 w-5 text-blue-600" />
+            Ringkasan Waktu Bermain
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="py-5">
+          <p className="py-4 text-center text-sm text-muted-foreground">
+            Belum ada data waktu yang lengkap.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const sortedTimes = validAttempts
+    .map(({ totalTime }) => totalTime)
+    .sort((a, b) => a - b);
+  const count = sortedTimes.length;
+  const mean = sortedTimes.reduce((sum, time) => sum + time, 0) / count;
+  const middle = Math.floor(count / 2);
+  const median = count % 2 === 0
+    ? (sortedTimes[middle - 1] + sortedTimes[middle]) / 2
+    : sortedTimes[middle];
+  const fastest = validAttempts.reduce((best, attempt) =>
+    attempt.totalTime < best.totalTime ? attempt : best
+  );
+  const slowest = validAttempts.reduce((worst, attempt) =>
+    attempt.totalTime > worst.totalTime ? attempt : worst
+  );
+  const latest = validAttempts[0];
+
+  return (
+    <Card className="border border-border shadow-sm">
+      <CardHeader className="bg-muted border-b border-border py-4">
+        <CardTitle className="flex items-center gap-2 text-foreground text-base">
+          <Clock className="h-5 w-5 text-blue-600" />
+          Ringkasan Waktu Bermain
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-5 py-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {metricCard("Total Percobaan", count, "Sesi permainan")}
+          {metricCard(
+            "Waktu Terbaru",
+            formatSeconds(latest.totalTime),
+            `Detik · P${latest.attempt}`
+          )}
+        </div>
+
+        <div>
+          <h3 className="mb-3 text-sm font-semibold text-foreground">
+            Statistik Waktu
+          </h3>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {metricCard("Rata-rata Waktu", formatSeconds(mean), "Detik")}
+            {metricCard("Median Waktu", formatSeconds(median), "Detik")}
+            {metricCard(
+              "Waktu Tercepat",
+              formatSeconds(fastest.totalTime),
+              `Detik · P${fastest.attempt}`
+            )}
+            {metricCard(
+              "Waktu Terlama",
+              formatSeconds(slowest.totalTime),
+              `Detik · P${slowest.attempt}`
+            )}
+          </div>
+        </div>
+
+        <div className="border-t border-border pt-4">
+          <h3 className="mb-1 text-sm font-semibold text-foreground">Keterangan</h3>
+          <p className="text-sm text-muted-foreground">
+            Ringkasan ini menunjukkan rata-rata dan nilai tengah waktu bermain, serta waktu tercepat dan terlama dari seluruh percobaan yang tercatat.
+          </p>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function Analytics() {
   const { uid } = useParams();
   const navigate = useNavigate();
@@ -774,6 +899,8 @@ export function Analytics() {
           </CardContent>
         </Card>
       )}
+
+      <PlayingTimeSummary sessions={sessions} />
 
       {/* AI Health Consultant Card */}
       <Card className="border border-border shadow-sm">
