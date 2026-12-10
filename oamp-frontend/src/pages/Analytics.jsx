@@ -1,4 +1,4 @@
-import { useParams, Link, useNavigate } from "react-router-dom";
+﻿import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import ReactMarkdown from "react-markdown";
@@ -61,7 +61,7 @@ import {
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
-const chartColors = [ "#3b82f6", "#22c55e", "#f59e0b", "#a855f7", "#ef4444", "#06b6d4", "#ec4899", "#84cc16", "#f97316", "#6366f1", ];
+const chartColors = [ "#2563EB", "#10B981", "#F97316", "#8B5CF6", "#06B6D4", "#EAB308", "#EC4899", "#4F46E5", "#65A30D", "#64748B", ];
 
 function LevelTimeChart({ sessions, gameResult }) {
   const [selectedAttempt, setSelectedAttempt] = useState("all");
