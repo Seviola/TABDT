@@ -63,8 +63,28 @@ import { toast } from "sonner";
 
 const chartColors = [ "#2563EB", "#10B981", "#F97316", "#8B5CF6", "#06B6D4", "#EAB308", "#EC4899", "#4F46E5", "#65A30D", "#64748B", ];
 
+function getChronologicalSessions(sessions) {
+  return [...(sessions || [])].sort((a, b) => {
+    const timeA = Date.parse(a?.created_at);
+    const timeB = Date.parse(b?.created_at);
+    const hasTimeA = Number.isFinite(timeA);
+    const hasTimeB = Number.isFinite(timeB);
+
+    if (hasTimeA && hasTimeB && timeA !== timeB) return timeA - timeB;
+    if (hasTimeA !== hasTimeB) return hasTimeA ? -1 : 1;
+
+    const idA = Number(a?.id);
+    const idB = Number(b?.id);
+    if (Number.isFinite(idA) && Number.isFinite(idB) && idA !== idB) {
+      return idA - idB;
+    }
+
+    return String(a?.id ?? "").localeCompare(String(b?.id ?? ""));
+  });
+}
+
 function LevelTimeChart({ sessions, gameResult }) {
-  const [selectedAttempt, setSelectedAttempt] = useState("all");
+  const [selectedSession, setSelectedSession] = useState("all");
 
   const taskKeys = [
     "task01", "task02", "task03", "task04",
@@ -85,10 +105,10 @@ function LevelTimeChart({ sessions, gameResult }) {
     });
 
   // Utamakan riwayat sesi yang mempunyai data waktu per level.
-  const sessionData = (sessions || [])
+  const sessionData = getChronologicalSessions(sessions)
     .map((session, index) => ({
       session,
-      index,
+      sessionNumber: index + 1,
       isLatestResult: false,
     }))
     .filter(({ session }) => hasValidTime(session));
@@ -102,7 +122,7 @@ function LevelTimeChart({ sessions, gameResult }) {
         ? [
             {
               session: gameResult,
-              index: 0,
+              sessionNumber: null,
               isLatestResult: true,
             },
           ]
@@ -110,16 +130,21 @@ function LevelTimeChart({ sessions, gameResult }) {
 
   if (validSessions.length === 0) {
     return (
-      <p className="py-6 text-center text-sm text-muted-foreground">
-        Belum ada data waktu per level dari riwayat percobaan.
-      </p>
+      <div className="w-full space-y-3">
+        <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          Riwayat Waktu Pengerjaan
+        </p>
+        <p className="py-6 text-center text-sm text-muted-foreground">
+          Belum ada data waktu per level dari riwayat sesi.
+        </p>
+      </div>
     );
   }
 
   const chartData = taskKeys.map((key, index) => {
     const point = { level: `L${index + 1}` };
 
-    validSessions.forEach(({ session, index: sessionIndex }) => {
+    validSessions.forEach(({ session, sessionNumber }) => {
       const rawTime = session[key];
       const time = Number(rawTime);
 
@@ -130,7 +155,7 @@ function LevelTimeChart({ sessions, gameResult }) {
         Number.isFinite(time) &&
         time > 0
       ) {
-        point[`attempt${sessionIndex + 1}`] = time;
+        point[`session${sessionNumber ?? "latest"}`] = time;
       }
     });
 
@@ -138,45 +163,44 @@ function LevelTimeChart({ sessions, gameResult }) {
   });
 
   const displayedSessions =
-    selectedAttempt === "all"
+    selectedSession === "all"
       ? validSessions
-      : validSessions.filter(({ index, isLatestResult }) =>
+      : validSessions.filter(({ sessionNumber, isLatestResult }) =>
           isLatestResult
-            ? selectedAttempt === "latest"
-            : String(index + 1) === selectedAttempt
+            ? selectedSession === "latest"
+            : String(sessionNumber) === selectedSession
         );
 
   return (
-    <div className="w-full space-y-4">
-      <div className="flex w-full flex-row items-start justify-between gap-3">
-        <h3 className="min-w-0 flex-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground sm:text-base">
-          Waktu per Level
-        </h3>
-
+    <div className="w-full space-y-3">
+      <div className="flex w-full flex-wrap items-center gap-3">
+        <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          Riwayat Waktu Pengerjaan
+        </p>
         <Select
-          value={selectedAttempt}
-          onValueChange={setSelectedAttempt}
+          value={selectedSession}
+          onValueChange={setSelectedSession}
         >
-          <SelectTrigger className="-mt-2 h-9 w-[170px] shrink-0 rounded-xl border border-rose-300 bg-background px-3 text-xs font-medium text-foreground shadow-sm transition hover:border-rose-400 focus:ring-2 focus:ring-rose-200 sm:w-[190px]">
-            <SelectValue placeholder="Pilih Percobaan" />
+          <SelectTrigger className="ml-auto h-9 w-[170px] shrink-0 rounded-xl border border-rose-300 bg-background px-3 text-xs font-medium text-foreground shadow-sm transition hover:border-rose-400 focus:ring-2 focus:ring-rose-200 sm:w-[190px]">
+            <SelectValue placeholder="Pilih Sesi" />
           </SelectTrigger>
 
           <SelectContent className="rounded-2xl border border-rose-200 bg-background shadow-lg">
-            <SelectItem value="all">Semua Percobaan</SelectItem>
+            <SelectItem value="all">Semua Sesi</SelectItem>
 
-            {validSessions.map(({ index, isLatestResult }) => (
+            {validSessions.map(({ sessionNumber, isLatestResult }) => (
               <SelectItem
-                key={isLatestResult ? "latest" : index}
-                value={isLatestResult ? "latest" : String(index + 1)}
+                key={isLatestResult ? "latest" : sessionNumber}
+                value={isLatestResult ? "latest" : String(sessionNumber)}
               >
-                {isLatestResult ? "Hasil Terbaru" : `P${index + 1}`}
+                {isLatestResult ? "Hasil Terbaru" : `Sesi ${sessionNumber}`}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
       </div>
 
-      <div className="h-[320px] w-full rounded-xl border border-border bg-card p-3 sm:p-4">
+      <div className="h-[360px] w-full rounded-xl border border-border bg-card p-3 sm:p-4">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart
             data={chartData}
@@ -190,11 +214,12 @@ function LevelTimeChart({ sessions, gameResult }) {
 
             <XAxis
               dataKey="level"
+              tickFormatter={(value) => `Soal ${value.slice(1)}`}
               tick={{ fontSize: 12, fill: "#6b7280" }}
               axisLine={{ stroke: "#e5e7eb" }}
               tickLine={false}
               tickMargin={10}
-              label={{ value: "Soal Permainan", position: "insideBottom", offset: -16, style: { fill: "#6b7280", fontSize: 12, fontWeight: 500, }, }}/>
+              label={{ value: "Urutan Soal", position: "insideBottom", offset: -16, style: { fill: "#6b7280", fontSize: 12, fontWeight: 500, }, }}/>
 
             <YAxis
               domain={[0, "auto"]}
@@ -218,29 +243,30 @@ function LevelTimeChart({ sessions, gameResult }) {
               labelFormatter={(label) => `Level ${label.slice(1)}`}
               formatter={(value, name) => {
                 const session = displayedSessions.find(
-                  ({ index }) => `attempt${index + 1}` === name
+                  ({ sessionNumber, isLatestResult }) =>
+                    `session${isLatestResult ? "latest" : sessionNumber}` === name
                 );
 
                 const label = session?.isLatestResult
                   ? "Hasil Terbaru"
-                  : `Percobaan P${String(name).replace("attempt", "")}`;
+                  : `Sesi ${session?.sessionNumber}`;
 
                 return [`${Number(value).toFixed(2)} detik`, label];
               }}
             />
 
-            {displayedSessions.map(({ index, isLatestResult }) => (
+            {displayedSessions.map(({ sessionNumber, isLatestResult }) => (
               <Line
-                key={isLatestResult ? "latest" : index}
+                key={isLatestResult ? "latest" : sessionNumber}
                 type="monotone"
-                dataKey={`attempt${index + 1}`}
-                name={`attempt${index + 1}`}
-                stroke={chartColors[index % chartColors.length]}
+                dataKey={`session${isLatestResult ? "latest" : sessionNumber}`}
+                name={`session${isLatestResult ? "latest" : sessionNumber}`}
+                stroke={chartColors[((sessionNumber ?? 1) - 1) % chartColors.length]}
                 strokeWidth={2.5}
                 dot={{
                   r: 4,
                   strokeWidth: 2,
-                  fill: chartColors[index % chartColors.length],
+                  fill: chartColors[((sessionNumber ?? 1) - 1) % chartColors.length],
                 }}
                 activeDot={{ r: 6 }}
                 connectNulls={false}
@@ -252,18 +278,18 @@ function LevelTimeChart({ sessions, gameResult }) {
       </div>
 
       <div className="flex flex-wrap justify-center gap-x-5 gap-y-2">
-        {displayedSessions.map(({ index, isLatestResult }) => (
+        {displayedSessions.map(({ sessionNumber, isLatestResult }) => (
           <div
-            key={isLatestResult ? "latest" : index}
+            key={isLatestResult ? "latest" : sessionNumber}
             className="flex items-center gap-2 text-xs font-medium text-muted-foreground"
           >
             <span
               className="h-2.5 w-2.5 rounded-full"
               style={{
-                backgroundColor: chartColors[index % chartColors.length],
+                backgroundColor: chartColors[((sessionNumber ?? 1) - 1) % chartColors.length],
               }}
             />
-            {isLatestResult ? "Hasil Terbaru" : `P${index + 1}`}
+            {isLatestResult ? "Hasil Terbaru" : `Sesi ${sessionNumber}`}
           </div>
         ))}
       </div>
@@ -272,8 +298,9 @@ function LevelTimeChart({ sessions, gameResult }) {
 }
 
 function TotalTimeAttemptChart({ sessions }) {
-  const chartData = (sessions || [])
-    .filter((session) => {
+  const chartData = getChronologicalSessions(sessions)
+    .map((session, index) => ({ session, sessionNumber: index + 1 }))
+    .filter(({ session }) => {
       const time = Number(session.total_time);
 
       return (
@@ -284,19 +311,19 @@ function TotalTimeAttemptChart({ sessions }) {
         time > 0
       );
     })
-    .map((session, index) => ({
-      attempt: `P${index + 1}`,
+    .map(({ session, sessionNumber }) => ({
+      session: `Sesi ${sessionNumber}`,
       totalTime: Number(session.total_time),
     }));
 
   if (chartData.length === 0) {
     return (
       <p className="py-6 text-center text-sm text-muted-foreground">
-        Belum ada data total waktu percobaan.
+        Belum ada data total waktu sesi.
       </p>
     );
   }
-  // Lebar plot mengikuti jumlah percobaan,
+  // Lebar plot mengikuti jumlah sesi,
   const chartWidth = chartData.length * 56 + 48;
 
   return (
@@ -314,7 +341,7 @@ function TotalTimeAttemptChart({ sessions }) {
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
 
               <XAxis
-                dataKey="attempt"
+                dataKey="session"
                 tick={{ fontSize: 11, fill: "#6b7280" }}
                 axisLine={{ stroke: "#e5e7eb" }}
                 tickLine={false}
@@ -322,7 +349,7 @@ function TotalTimeAttemptChart({ sessions }) {
                 interval={0}
                 padding={{ left: 2, right: 2 }}
                 tickSize={0}
-                label={{ value: "Uji Coba", position: "insideBottom", offset: -22, style: { fill: "#6b7280", fontSize: 12,fontWeight: 500, }, }} />
+                label={{ value: "Sesi Pengerjaan", position: "insideBottom", offset: -22, style: { fill: "#6b7280", fontSize: 12,fontWeight: 500, }, }} />
 
               <YAxis
                 domain={[0, "auto"]}
@@ -347,9 +374,7 @@ function TotalTimeAttemptChart({ sessions }) {
                   `${Number(value).toFixed(2)} detik`,
                   "Total Waktu",
                 ]}
-                labelFormatter={(label) =>
-                  `Percobaan ${label}`
-                }
+                labelFormatter={(label) => label}
               />
 
               <Bar
@@ -361,7 +386,7 @@ function TotalTimeAttemptChart({ sessions }) {
               >
                 {chartData.map((entry, index) => (
                   <Cell
-                    key={entry.attempt}
+                    key={entry.session}
                     fill={
                       chartColors[index % chartColors.length]
                     }
@@ -381,7 +406,7 @@ function PlayingTimeSummary({ sessions }) {
     "task01", "task02", "task03", "task04",
     "task05", "task06", "task07", "task08",
   ];
-  const validAttempts = (sessions || [])
+  const validAttempts = getChronologicalSessions(sessions)
     .map((session, index) => {
       const taskTimes = taskKeys.map((key) => session?.[key]);
       const hasCompleteValidTimes = taskTimes.every((value) =>
@@ -394,7 +419,7 @@ function PlayingTimeSummary({ sessions }) {
 
       return hasCompleteValidTimes
         ? {
-            attempt: index + 1,
+            sessionNumber: index + 1,
             totalTime: taskTimes.reduce((sum, value) => sum + Number(value), 0),
           }
         : null;
@@ -407,13 +432,15 @@ function PlayingTimeSummary({ sessions }) {
       maximumFractionDigits: 2,
     }).format(value)} detik`;
 
-  const metricCard = (label, value, detail) => (
-    <div key={label} className="rounded-xl border border-border bg-card p-4">
+  const metricCard = (label, value, detail, tone) => (
+    <div key={label} className={`min-w-0 rounded-2xl border p-4 shadow-sm motion-safe:transition-all motion-safe:duration-300 motion-reduce:transform-none motion-reduce:transition-none motion-safe:hover:-translate-y-0.5 motion-safe:hover:scale-[1.01] motion-safe:hover:shadow-md ${tone}`}>
       <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      <p className="mt-1 text-xl font-bold tabular-nums text-foreground">
+      <p className="mt-1 text-xl font-bold leading-tight tabular-nums text-foreground sm:text-2xl">
         {value}
       </p>
-      <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
+      <div className="mt-1 flex min-h-5 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+        {detail}
+      </div>
     </div>
   );
 
@@ -428,7 +455,7 @@ function PlayingTimeSummary({ sessions }) {
         </CardHeader>
         <CardContent className="py-5">
           <p className="py-4 text-center text-sm text-muted-foreground">
-            Belum ada data waktu yang lengkap.
+            Belum ada data waktu sesi yang lengkap.
           </p>
         </CardContent>
       </Card>
@@ -450,8 +477,6 @@ function PlayingTimeSummary({ sessions }) {
   const slowest = validAttempts.reduce((worst, attempt) =>
     attempt.totalTime > worst.totalTime ? attempt : worst
   );
-  const latest = validAttempts[0];
-
   return (
     <Card className="border border-border shadow-sm">
       <CardHeader className="bg-muted border-b border-border py-4">
@@ -460,41 +485,29 @@ function PlayingTimeSummary({ sessions }) {
           Ringkasan Waktu Bermain
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-5 py-5">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {metricCard("Total Percobaan", count, "Sesi permainan")}
+      <CardContent className="py-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {metricCard("Total Sesi", `${count} kali`, "Sesi permainan", "border-blue-400 bg-blue-100/70 hover:border-blue-500 dark:border-blue-800 dark:bg-blue-950/60 dark:hover:border-blue-700")}
           {metricCard(
-            "Waktu Terbaru",
-            formatSeconds(latest.totalTime),
-            `Detik · P${latest.attempt}`
+            "Waktu Terburuk",
+            formatSeconds(slowest.totalTime),
+            <><span className="rounded-full border border-pink-300 bg-white/80 px-2 py-0.5 font-semibold text-foreground dark:border-pink-800 dark:bg-slate-900/70">Sesi {slowest.sessionNumber}</span><span>Sesi terlama</span></>,
+            "border-pink-400 bg-pink-100/70 hover:border-pink-500 dark:border-pink-800 dark:bg-pink-950/60 dark:hover:border-pink-700"
           )}
-        </div>
-
-        <div>
-          <h3 className="mb-3 text-sm font-semibold text-foreground">
-            Statistik Waktu
-          </h3>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {metricCard("Rata-rata Waktu", formatSeconds(mean), "Detik")}
-            {metricCard("Median Waktu", formatSeconds(median), "Detik")}
-            {metricCard(
-              "Waktu Tercepat",
-              formatSeconds(fastest.totalTime),
-              `Detik · P${fastest.attempt}`
-            )}
-            {metricCard(
-              "Waktu Terlama",
-              formatSeconds(slowest.totalTime),
-              `Detik · P${slowest.attempt}`
-            )}
-          </div>
-        </div>
-
-        <div className="border-t border-border pt-4">
-          <h3 className="mb-1 text-sm font-semibold text-foreground">Keterangan</h3>
-          <p className="text-sm text-muted-foreground">
-            Ringkasan ini menunjukkan rata-rata dan nilai tengah waktu bermain, serta waktu tercepat dan terlama dari seluruh percobaan yang tercatat.
-          </p>
+          {metricCard("Rata-rata Waktu", formatSeconds(mean), "Dari semua sesi", "border-emerald-400 bg-emerald-100/70 hover:border-emerald-500 dark:border-emerald-800 dark:bg-emerald-950/60 dark:hover:border-emerald-700")}
+          {metricCard("Median Waktu", formatSeconds(median), "Nilai tengah", "border-violet-400 bg-violet-100/70 hover:border-violet-500 dark:border-violet-800 dark:bg-violet-950/60 dark:hover:border-violet-700")}
+          {metricCard(
+            "Waktu Tercepat",
+            formatSeconds(fastest.totalTime),
+            <><span className="rounded-full border border-amber-300 bg-white/80 px-2 py-0.5 font-semibold text-foreground dark:border-amber-800 dark:bg-slate-900/70">Sesi {fastest.sessionNumber}</span><span>Hebat, paling kilat!</span></>,
+            "border-amber-400 bg-amber-100/70 hover:border-amber-500 dark:border-amber-800 dark:bg-amber-950/60 dark:hover:border-amber-700"
+          )}
+          {metricCard(
+            "Waktu Terlama",
+            formatSeconds(slowest.totalTime),
+            <><span className="rounded-full border border-orange-300 bg-white/80 px-2 py-0.5 font-semibold text-foreground dark:border-orange-800 dark:bg-slate-900/70">Sesi {slowest.sessionNumber}</span><span>Masih bisa lebih cepat.</span></>,
+            "border-orange-400 bg-orange-100/70 hover:border-orange-500 dark:border-orange-800 dark:bg-orange-950/60 dark:hover:border-orange-700"
+          )}
         </div>
       </CardContent>
     </Card>
@@ -683,6 +696,7 @@ export function Analytics() {
   }
 
   const { participant, sessions, gameResult } = data;
+  const chronologicalSessions = getChronologicalSessions(sessions);
   const totalSessions = sessions?.length || 0;
   const tasks = gameResult ? [
     gameResult.task01, gameResult.task02, gameResult.task03, gameResult.task04,
@@ -869,18 +883,15 @@ export function Analytics() {
 
             {/* Grafik waktu per level */}
             <div className="border-t border-border pt-5">
-              <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3">
-                Riwayat Waktu Pengerjaan
-              </p>
-              <LevelTimeChart sessions={sessions} gameResult={gameResult}/>
+              <LevelTimeChart sessions={chronologicalSessions} gameResult={gameResult}/>
             </div>
 
-            {/* Grafik total waktu setiap percobaan */}
+            {/* Grafik total waktu setiap sesi */}
             <div className="border-t border-border pt-5">
               <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3">
-                Total Waktu per Percobaan
+                Total Waktu per Sesi
               </p>
-              <TotalTimeAttemptChart sessions={sessions} />
+              <TotalTimeAttemptChart sessions={chronologicalSessions} />
             </div>
 
             {/* Variant list */}
@@ -900,7 +911,7 @@ export function Analytics() {
         </Card>
       )}
 
-      <PlayingTimeSummary sessions={sessions} />
+      <PlayingTimeSummary sessions={chronologicalSessions} />
 
       {/* AI Health Consultant Card */}
       <Card className="border border-border shadow-sm">
@@ -1023,21 +1034,21 @@ export function Analytics() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <Table>
+              <Table className="min-w-[760px]">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
-                    <TableHead className="w-12 text-xs uppercase text-muted-foreground">#</TableHead>
-                    <TableHead className="text-xs uppercase text-muted-foreground">Mode</TableHead>
-                    <TableHead className="text-center text-xs uppercase text-muted-foreground">Level</TableHead>
-                    <TableHead className="text-center text-xs uppercase text-muted-foreground">Rata-Rata Waktu</TableHead>
-                    <TableHead className="text-center text-xs uppercase text-muted-foreground">Waktu</TableHead>
+                    <TableHead className="w-12 text-sm uppercase text-muted-foreground">#</TableHead>
+                    <TableHead className="text-sm uppercase text-muted-foreground">Mode</TableHead>
+                    <TableHead className="text-center text-sm uppercase text-muted-foreground">Level</TableHead>
+                    <TableHead className="text-center text-sm uppercase text-muted-foreground">Rata-Rata Waktu</TableHead>
+                    <TableHead className="text-center text-sm uppercase text-muted-foreground">Waktu</TableHead>
                     {/* <TableHead className="text-center text-xs uppercase text-muted-foreground">Ketangkasan</TableHead> */}
-                    <TableHead className="text-center text-xs uppercase text-muted-foreground">Umur Kognitif</TableHead>
-                    <TableHead className="text-xs uppercase text-muted-foreground">Tanggal</TableHead>
+                    <TableHead className="text-center text-sm uppercase text-muted-foreground">Umur Kognitif</TableHead>
+                    <TableHead className="text-sm uppercase text-muted-foreground">Tanggal</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {sessions.map((s, i) => {
+                  {chronologicalSessions.map((s, i) => {
                     const score = getSessionScore(s);
                     const isBest = bestScore != null && score === bestScore;
                     const isMaxLevel = maxLevel != null && s.level_reached === maxLevel;
