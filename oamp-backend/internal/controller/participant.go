@@ -730,3 +730,55 @@ func ResetSchoolParticipants(c *gin.Context) {
 		},
 	)
 }
+
+type ParticipantSearchItem struct {
+    UID      string `json:"uid"`
+    Name     string `json:"name"`
+    Grade    string `json:"grade"`
+    Age      int    `json:"age"`
+    Gender   string `json:"gender"`
+    SchoolID *uint  `json:"school_id,omitempty"`
+}
+
+// GET /api/v1/participants/search?q=<name>&limit=<bounded limit>
+func SearchParticipants(c *gin.Context) {
+    q := strings.TrimSpace(c.Query("q"))
+    if q == "" {
+        response.Error(c, http.StatusBadRequest, "q is required")
+        return
+    }
+
+    limit := 10
+    if rawLimit := strings.TrimSpace(c.Query("limit")); rawLimit != "" {
+        if parsed, err := strconv.Atoi(rawLimit); err == nil && parsed > 0 {
+            limit = parsed
+        }
+    }
+    if limit > 20 {
+        limit = 20
+    }
+
+    var participants []model.Participant
+    if err := config.DB.
+        Where("LOWER(name) LIKE LOWER(?)", "%"+q+"%").
+        Order("name ASC, id ASC").
+        Limit(limit).
+        Find(&participants).Error; err != nil {
+        response.Error(c, http.StatusInternalServerError, "Failed to search participants")
+        return
+    }
+
+    items := make([]ParticipantSearchItem, 0, len(participants))
+    for _, p := range participants {
+        items = append(items, ParticipantSearchItem{
+            UID:      p.UID,
+            Name:     p.Name,
+            Grade:    p.Grade,
+            Age:      p.Age,
+            Gender:   p.Gender,
+            SchoolID: p.SchoolID,
+        })
+    }
+
+    response.OKWithMessage(c, "", items)
+}

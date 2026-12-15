@@ -770,24 +770,15 @@ func SubmitDuelResultDB(code, playerUID string, playerNum int, score float64) (*
 			return fmt.Errorf("player 2 already submitted")
 		}
 
-		// Compute real score from game_sessions (server-trusted) — filter by competition/tournament mode only
-		realScore := score
-		var session model.GameSession
-		if err := tx.Where("participant_id = ? AND mode IN ?", participant.ID, []string{"competition", "tournament"}).
-			Order("created_at DESC").First(&session).Error; err == nil {
-			// Use total_time from the latest game session in competition/tournament mode (lower = faster)
-			realScore = session.TotalTime
-		}
-
 		updates := map[string]interface{}{"last_activity": time.Now()}
 		switch playerNum {
 		case 1:
 			updates["player1_uid"] = playerUID
-			updates["player1_score"] = realScore
+			updates["player1_score"] = score
 			updates["player1_submitted"] = true
 		case 2:
 			updates["player2_uid"] = playerUID
-			updates["player2_score"] = realScore
+			updates["player2_score"] = score
 			updates["player2_submitted"] = true
 		default:
 			return fmt.Errorf("player_num must be 1 or 2")
@@ -807,9 +798,9 @@ func SubmitDuelResultDB(code, playerUID string, playerNum int, score float64) (*
 		}
 
 		var winner string
-		if room.Player1Score < room.Player2Score {
+		if room.Player1Score > room.Player2Score {
 			winner = "1"
-		} else if room.Player2Score < room.Player1Score {
+		} else if room.Player2Score > room.Player1Score {
 			winner = "2"
 		} else {
 			winner = "draw"
@@ -860,8 +851,25 @@ func SubmitDuelResult(c *gin.Context) {
 		return
 	}
 
-	// Server-recomputed score from game_sessions (pure speed: lower = faster)
-	room, matchStatus, err := SubmitDuelResultDB(code, req.PlayerUID, req.PlayerNum, req.Score)
+	// Competition scores come from the WebSocket room's accepted rally results,
+	// never from the score value reported by an individual client.
+	score := req.Score
+	if wsManager != nil {
+		p1Score, p2Score, finished, ok := wsManager.ArcadeResult(code)
+		if !ok || !finished {
+			c.JSON(http.StatusConflict, gin.H{"error": "authoritative arcade result is not complete"})
+			return
+		}
+		if req.PlayerNum == 1 {
+			score = float64(p1Score)
+		} else {
+			score = float64(p2Score)
+		}
+	}
+
+	room, matchStatus, err := SubmitDuelResultDB(code, req.PlayerUID, req.PlayerNum, score)	
+	
+	
 	if err != nil {
 		if err.Error() == "room is not in playing state" {
 			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
