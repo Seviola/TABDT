@@ -68,8 +68,7 @@ export function RegisterParticipant() {
       <div className="register-page__layout">
         <section className="register-page__intro" aria-labelledby="register-page-title">
           <span className="register-page__badge">Otak Atik Merah Putih</span>
-          <h1 id="register-page-title">Gabung dan asah logika bersama <span>Bloki!</span></h1>
-          <p className="register-page__description">Daftarkan akun guru atau orang tua untuk mendampingi anak belajar sambil bermain.</p>
+          <h1 id="register-page-title">Gabung dan asah logika bersama <span>Brainbclock</span></h1>
           <div className="register-page__mascot-row">
             <BlokiMascot pose="rayakan" size={260} />
             <span className="register-page__speech">Halo, ayo bermain dan belajar!</span>
