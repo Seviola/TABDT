@@ -51,6 +51,15 @@ func HandleWebSocket(m *Manager) gin.HandlerFunc {
 			return nil
 		})
 
+		conn.SetPingHandler(func(data string) error {
+			conn.SetReadDeadline(time.Now().Add(120 * time.Second))
+			return conn.WriteControl(
+					websocket.PongMessage,
+					[]byte(data),
+					time.Now().Add(10*time.Second),
+				)
+			})
+
 		for {
 			_, msg, err := conn.ReadMessage()
 			if err != nil {
