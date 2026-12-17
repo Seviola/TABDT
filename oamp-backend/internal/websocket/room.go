@@ -215,7 +215,7 @@ func (m *Manager) handleArcadeAnswer(room *Room, client *Client, msg *GameMessag
 	room.mu.Lock()
 	round := msg.Round
 	if room.destroyed || room.ReadyCount < 2 || room.ArcadeResolved ||
-		round != room.ArcadeRound || round < 1 || round > 8 {
+		round != room.ArcadeRound || round < 1 || round > 9 {
 		log.Printf("[arcade] rejected answer room=%s player_num=%d round=%d active_round=%d ready=%d resolved=%t",
 			room.ID, client.PlayerNum, round, room.ArcadeRound, room.ReadyCount, room.ArcadeResolved)
 		room.mu.Unlock()
@@ -223,15 +223,17 @@ func (m *Manager) handleArcadeAnswer(room *Room, client *Client, msg *GameMessag
 	}
 
 	// Jawaban valid pertama yang diterima server memenangkan rally.
+	// Ronde 1-8 bernilai 1 poin; jika seri (4-4) setelah ronde 8, ronde 9
+	// (tie-break) bernilai 2 poin sehingga selisih akhir selalu >= 2.
 	room.ArcadeResolved = true
 	points := 1
-	if round == 8 {
+	if round >= 9 {
 		points = 2
 	}
 	room.ArcadeScores[client.PlayerNum-1] += points
 	p1Score := room.ArcadeScores[0]
 	p2Score := room.ArcadeScores[1]
-	finished := round == 8
+	finished := (round == 8 && p1Score != p2Score) || round >= 9
 
 	if !finished {
 		room.ArcadeRound++
@@ -265,7 +267,8 @@ func (m *Manager) handleArcadeAnswer(room *Room, client *Client, msg *GameMessag
 }
 
 // ArcadeResult returns the score state accepted by the room server. The bool
-// indicates that the room exists; finished is true only after round 8 resolves.
+// indicates that the room exists; finished is true once round 8 resolves with
+// a non-tied score, or after the round 9 tie-break resolves.
 func (m *Manager) ArcadeResult(roomID string) (p1Score, p2Score int, finished, ok bool) {
 	m.mu.RLock()
 	room, ok := m.rooms[roomID]
@@ -276,8 +279,9 @@ func (m *Manager) ArcadeResult(roomID string) (p1Score, p2Score int, finished, o
 
 	room.mu.RLock()
 	defer room.mu.RUnlock()
-	return room.ArcadeScores[0], room.ArcadeScores[1],
-		room.ArcadeRound == 8 && room.ArcadeResolved, true
+	isFinished := room.ArcadeResolved &&
+		((room.ArcadeRound == 8 && room.ArcadeScores[0] != room.ArcadeScores[1]) || room.ArcadeRound >= 9)
+	return room.ArcadeScores[0], room.ArcadeScores[1], isFinished, true
 }
 
 func (m *Manager) HandlePlayerMessage(roomID string, client *Client, raw []byte) {
