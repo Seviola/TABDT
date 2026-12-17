@@ -61,8 +61,6 @@ export function Login() {
         <section className="bb-login__welcome" aria-labelledby="bb-login-title">
           <span className="bb-login__badge">Otak Atik Merah Putih</span>
           <h1 id="bb-login-title">Mari kembali bermain,<br /><span>BRAINBLOCK AI!</span></h1>
-          <p className="bb-login__description">Masukan detail akunmu untuk melanjutkan petualangan menyusun balok merah putih bersama Bloki.</p>
-
           <div className="bb-login__mascot-row">
             <BlokiMascot pose="halo" size={260} />
             <span className="bb-login__speech">Halo, ayo bermain dan belajar!</span>
