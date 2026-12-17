@@ -426,11 +426,23 @@ function PlayingTimeSummary({ sessions }) {
     })
     .filter(Boolean);
 
-  const formatSeconds = (value) =>
-    `${new Intl.NumberFormat("id-ID", {
-      minimumFractionDigits: 2,
+  const formatNumber = (value) =>
+    new Intl.NumberFormat("id-ID", {
       maximumFractionDigits: 2,
-    }).format(value)} detik`;
+    }).format(value);
+  const formatSeconds = (value) => `${formatNumber(value)} detik`;
+  const formatDisplayDuration = (value) => {
+    if (value < 60) return formatSeconds(value);
+
+    const roundedValue = Math.round(value * 100) / 100;
+    const minutes = Math.floor(roundedValue / 60);
+    const remainingSeconds = roundedValue - minutes * 60;
+    const minuteLabel = remainingSeconds === 0
+      ? `${minutes} menit`
+      : `${minutes}m ${formatNumber(remainingSeconds)}s`;
+
+    return `${formatSeconds(roundedValue)} (${minuteLabel})`;
+  };
 
   const metricCard = (label, value, detail, tone) => (
     <div key={label} className={`min-w-0 rounded-2xl border p-4 shadow-sm motion-safe:transition-all motion-safe:duration-300 motion-reduce:transform-none motion-reduce:transition-none motion-safe:hover:-translate-y-0.5 motion-safe:hover:scale-[1.01] motion-safe:hover:shadow-md ${tone}`}>
@@ -466,6 +478,7 @@ function PlayingTimeSummary({ sessions }) {
     .map(({ totalTime }) => totalTime)
     .sort((a, b) => a - b);
   const count = sortedTimes.length;
+  const totalTime = validAttempts.reduce((sum, attempt) => sum + attempt.totalTime, 0);
   const mean = sortedTimes.reduce((sum, time) => sum + time, 0) / count;
   const middle = Math.floor(count / 2);
   const median = count % 2 === 0
@@ -487,24 +500,29 @@ function PlayingTimeSummary({ sessions }) {
       </CardHeader>
       <CardContent className="py-5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {metricCard("Total Sesi", `${count} kali`, "Sesi permainan", "border-blue-400 bg-blue-100/70 hover:border-blue-500 dark:border-blue-800 dark:bg-blue-950/60 dark:hover:border-blue-700")}
           {metricCard(
-            "Waktu Terburuk",
-            formatSeconds(slowest.totalTime),
-            <><span className="rounded-full border border-pink-300 bg-white/80 px-2 py-0.5 font-semibold text-foreground dark:border-pink-800 dark:bg-slate-900/70">Sesi {slowest.sessionNumber}</span><span>Sesi terlama</span></>,
+            "Total Sesi",
+            `${count} Percobaan`,
+            `Total waktu: ${formatSeconds(totalTime)}`,
+            "border-blue-400 bg-blue-100/70 hover:border-blue-500 dark:border-blue-800 dark:bg-blue-950/60 dark:hover:border-blue-700"
+          )}
+          {metricCard(
+            "Rentang Waktu",
+            formatDisplayDuration(slowest.totalTime - fastest.totalTime),
+            "Selisih terlama & tercepat",
             "border-pink-400 bg-pink-100/70 hover:border-pink-500 dark:border-pink-800 dark:bg-pink-950/60 dark:hover:border-pink-700"
           )}
-          {metricCard("Rata-rata Waktu", formatSeconds(mean), "Dari semua sesi", "border-emerald-400 bg-emerald-100/70 hover:border-emerald-500 dark:border-emerald-800 dark:bg-emerald-950/60 dark:hover:border-emerald-700")}
-          {metricCard("Median Waktu", formatSeconds(median), "Nilai tengah", "border-violet-400 bg-violet-100/70 hover:border-violet-500 dark:border-violet-800 dark:bg-violet-950/60 dark:hover:border-violet-700")}
+          {metricCard("Rata-rata Waktu", formatDisplayDuration(mean), "Dari semua sesi", "border-emerald-400 bg-emerald-100/70 hover:border-emerald-500 dark:border-emerald-800 dark:bg-emerald-950/60 dark:hover:border-emerald-700")}
+          {metricCard("Median Waktu", formatDisplayDuration(median), "Nilai tengah", "border-violet-400 bg-violet-100/70 hover:border-violet-500 dark:border-violet-800 dark:bg-violet-950/60 dark:hover:border-violet-700")}
           {metricCard(
             "Waktu Tercepat",
-            formatSeconds(fastest.totalTime),
+            formatDisplayDuration(fastest.totalTime),
             <><span className="rounded-full border border-amber-300 bg-white/80 px-2 py-0.5 font-semibold text-foreground dark:border-amber-800 dark:bg-slate-900/70">Sesi {fastest.sessionNumber}</span><span>Hebat, paling kilat!</span></>,
             "border-amber-400 bg-amber-100/70 hover:border-amber-500 dark:border-amber-800 dark:bg-amber-950/60 dark:hover:border-amber-700"
           )}
           {metricCard(
             "Waktu Terlama",
-            formatSeconds(slowest.totalTime),
+            formatDisplayDuration(slowest.totalTime),
             <><span className="rounded-full border border-orange-300 bg-white/80 px-2 py-0.5 font-semibold text-foreground dark:border-orange-800 dark:bg-slate-900/70">Sesi {slowest.sessionNumber}</span><span>Masih bisa lebih cepat.</span></>,
             "border-orange-400 bg-orange-100/70 hover:border-orange-500 dark:border-orange-800 dark:bg-orange-950/60 dark:hover:border-orange-700"
           )}
