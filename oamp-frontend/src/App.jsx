@@ -48,6 +48,17 @@ function RoleRoute({ children, allowedRoles }) {
   return children;
 }
 
+function HomeRoute() {
+  const token = localStorage.getItem("token");
+  const role = localStorage.getItem("role");
+
+  if (token && role) {
+    return <Navigate to="/dashboard-role" replace />;
+  }
+
+  return <Home />;
+}
+
 function App() {
   return (
     <ErrorBoundary>
@@ -59,7 +70,7 @@ function App() {
               <Route path="/register-participant" element={<RegisterParticipant />}/>
 
               <Route element={<Layout />}>
-                <Route path="/" element={<Home />} />
+                <Route path="/" element={<HomeRoute />} />
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/dashboard-role" element={<DashboardRole />} />
                 <Route path="/admin" element={ <RoleRoute allowedRoles={["guru"]}> <Admin />  </RoleRoute> }/>
