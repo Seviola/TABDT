@@ -101,6 +101,11 @@ func SetupRoutes(r *gin.Engine) {
 		// Participant registration
 		api.POST("/participants", middleware.OptionalAuth(), controller.RegisterParticipant)
 		api.GET("/participants", middleware.OptionalAuth(), controller.GetParticipants)
+
+		//tambahan
+		api.GET("/participants/search", middleware.OptionalAuth(), controller.SearchParticipants)
+
+
 		api.GET("/participants/stats", middleware.OptionalAuth(), controller.GetParticipantsWithScores)
 		api.GET("/participants/id/:id", controller.GetParticipantByID)
 		api.DELETE("/participants/:id", controller.DeleteParticipant)

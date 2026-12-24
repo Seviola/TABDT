@@ -1,4 +1,4 @@
-﻿import { useParams, Link, useNavigate } from "react-router-dom";
+﻿﻿import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import ReactMarkdown from "react-markdown";
@@ -6,58 +6,14 @@ import remarkGfm from "remark-gfm";
 import api from "@/lib/axios";
 import { ParticipantCard } from "@/components/ParticipantCard";
 import { SessionBarChart } from "@/components/SessionBarChart";
-import {
-  LineChart,
-  Line,
-  BarChart,
-  Bar,
-  Cell,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
+import { LineChart, Line, BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,} from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow,} from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue,} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import {
-  ArrowLeft,
-  Loader2,
-  AlertCircle,
-  Clock,
-  Zap,
-  TrendingUp,
-  FileText,
-  Trophy,
-  Sparkles,
-  WifiOff,
-  Lock,
-  CreditCard,
-  CheckCircle,
-} from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { ArrowLeft, Loader2, AlertCircle, Clock, Zap, TrendingUp, FileText, Trophy, Sparkles, WifiOff, Lock, CreditCard, CheckCircle,} from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -421,13 +377,11 @@ function TotalTimeAttemptChart({ sessions }) {
   );
 }
 
-
 function PlayingTimeSummary({ sessions }) {
   const chronologicalSessions = getChronologicalSessions(sessions);
 
   const taskKeys = [
-    "task01", "task02", "task03", "task04",
-    "task05", "task06", "task07", "task08",
+    "task01", "task02", "task03", "task04", "task05", "task06", "task07", "task08",
   ];
 
   const formatTime = (value) => {
@@ -510,8 +464,7 @@ function PlayingTimeSummary({ sessions }) {
                             formatMode(session.mode) === "Training"
                               ? "secondary"
                               : "outline"
-                          }
-                        >
+                          }>
                           {formatMode(session.mode)}
                         </Badge>
                       </TableCell>
@@ -529,8 +482,7 @@ function PlayingTimeSummary({ sessions }) {
                       {taskKeys.map((key) => (
                         <TableCell
                           key={key}
-                          className="text-center font-mono text-sm"
-                        >
+                          className="text-center font-mono text-sm">
                           {formatTime(session[key])}
                         </TableCell>
                       ))}
@@ -798,8 +750,7 @@ export function Analytics() {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => navigate(-1)}
-          >
+            onClick={() => navigate(-1)} >
             <ArrowLeft className="h-5 w-5" />
           </Button>
 
@@ -815,8 +766,7 @@ export function Analytics() {
         <Button
           onClick={handleDownloadRapor}
           disabled={downloadingRapor}
-          variant="outline"
-        >
+          variant="outline">
           {downloadingRapor ? (
             <>
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -852,39 +802,34 @@ export function Analytics() {
               icon={<Trophy className="h-5 w-5" />}
               label="Best Score"
               value={bestScore != null ? Math.round(bestScore) : "N/A"}
-              accent="amber"
-            />
+              accent="amber"/>
           </PremiumLock>
           <PremiumLock locked={!isPremium}>
             <MiniStat
               icon={<Trophy className="h-5 w-5" />}
               label="Total Points"
               value={totalScore != null ? Math.round(totalScore) : "N/A"}
-              accent="yellow"
-            />
+              accent="yellow"/>
           </PremiumLock>
           <PremiumLock locked={!isPremium}>
             <MiniStat
               icon={<TrendingUp className="h-5 w-5" />}
               label="Max Level"
               value={maxLevel ?? "N/A"}
-              accent="green"
-            />
+              accent="green"/>
           </PremiumLock>
           <PremiumLock locked={!isPremium}>
             <MiniStat
               icon={<Clock className="h-5 w-5" />}
               label="Avg Time"
               value={avgTime ? `${avgTime}s` : "N/A"}
-              accent="blue"
-            />
+              accent="blue"/>
           </PremiumLock>
           <MiniStat
             icon={<Zap className="h-5 w-5" />}
             label="Sessions"
             value={totalSessions}
-            accent="purple"
-          />
+            accent="purple"/>
         </div>
       )}
 
@@ -1056,8 +1001,7 @@ export function Analytics() {
                         ? <a href={href} target="_blank" rel="noopener noreferrer" {...props}>{children}</a>
                         : <span className="text-red-400">{children}</span>;
                     },
-                  }}
-                >
+                  }}>
                   {aiAnalysis}
                 </ReactMarkdown>
               </div>
@@ -1112,8 +1056,7 @@ export function Analytics() {
                         <TableCell>
                           <Badge
                             variant={s.mode === "normal" ? "secondary" : "outline"}
-                            className="capitalize text-xs"
-                          >
+                            className="capitalize text-xs">
                             {s.mode}
                           </Badge>
                         </TableCell>
@@ -1123,9 +1066,7 @@ export function Analytics() {
                               "inline-flex items-center justify-center rounded-full w-8 h-8 text-sm font-bold",
                               isMaxLevel
                                 ? "bg-green-100 text-green-700"
-                                : "bg-muted text-foreground"
-                            )}
-                          >
+                                : "bg-muted text-foreground")}>
                             {s.level_reached}
                           </span>
                         </TableCell>
@@ -1209,8 +1150,7 @@ export function Analytics() {
               <Button
                 onClick={handlePaymentSuccess}
                 disabled={processingPayment}
-                className="w-full font-semibold"
-              >
+                className="w-full font-semibold">
                 {processingPayment ? (
                   <>
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -1227,8 +1167,7 @@ export function Analytics() {
                 variant="outline"
                 onClick={() => setPaymentModalOpen(false)}
                 disabled={processingPayment}
-                className="w-full"
-              >
+                className="w-full">
                 Batal
               </Button>
             </div>
@@ -1238,8 +1177,7 @@ export function Analytics() {
               size="sm"
               onClick={handlePaymentSuccess}
               disabled={processingPayment}
-              className="text-xs text-muted-foreground hover:text-foreground"
-            >
+              className="text-xs text-muted-foreground hover:text-foreground">
               [TEST] Simulasikan Bayar Sukses
             </Button>
           </div>

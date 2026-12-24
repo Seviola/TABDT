@@ -23,6 +23,11 @@ type Room struct {
 	Spectators  map[string]*Client
 	ReadyCount  int // how many players sent "player_ready" via WS
 	GameOvers   int
+
+	ArcadeRound int
+	ArcadeScores [2]int
+	ArcadeResolved bool
+
 	readyNum    map[int]bool // player_num that already sent ready (dedup)
 	overNum     map[int]bool // player_num that already sent GAME_OVER (dedup)
 	destroyed   bool // set before channels are closed
@@ -36,6 +41,7 @@ func newRoom(id string) *Room {
 		Spectators: make(map[string]*Client),
 		readyNum:   make(map[int]bool),
 		overNum:    make(map[int]bool),
+		ArcadeRound: 1,
 	}
 }
 
@@ -139,6 +145,13 @@ type GameMessage struct {
 	Winner      string   `json:"winner,omitempty"`
 	P1Score     float64  `json:"p1_score,omitempty"`
 	P2Score     float64  `json:"p2_score,omitempty"`
+
+	Round         int     `json:"round,omitempty"`
+	Elapsed       float64 `json:"elapsed,omitempty"`
+	PointValue    int     `json:"point_value,omitempty"`
+	WinnerNum     int     `json:"winner_num,omitempty"`
+	MatchFinished bool    `json:"match_finished,omitempty"`
+
 	Status      string   `json:"status,omitempty"`
 	Player1Name string   `json:"player1_name,omitempty"`
 	Player2Name string   `json:"player2_name,omitempty"`
@@ -193,6 +206,84 @@ func (m *Manager) JoinRoom(roomID, playerID, playerName, role string, playerNum 
 	return client
 }
 
+func (m *Manager) handleArcadeAnswer(room *Room, client *Client, msg *GameMessage) {
+	if client.PlayerNum != 1 && client.PlayerNum != 2 {
+		log.Printf("[arcade] rejected answer room=%s invalid_player_num=%d round=%d", room.ID, client.PlayerNum, msg.Round)
+		return
+	}
+
+	room.mu.Lock()
+	round := msg.Round
+	if room.destroyed || room.ReadyCount < 2 || room.ArcadeResolved ||
+		round != room.ArcadeRound || round < 1 || round > 9 {
+		log.Printf("[arcade] rejected answer room=%s player_num=%d round=%d active_round=%d ready=%d resolved=%t",
+			room.ID, client.PlayerNum, round, room.ArcadeRound, room.ReadyCount, room.ArcadeResolved)
+		room.mu.Unlock()
+		return
+	}
+
+	// Jawaban valid pertama yang diterima server memenangkan rally.
+	// Ronde 1-8 bernilai 1 poin; jika seri (4-4) setelah ronde 8, ronde 9
+	// (tie-break) bernilai 2 poin sehingga selisih akhir selalu >= 2.
+	room.ArcadeResolved = true
+	points := 1
+	if round >= 9 {
+		points = 2
+	}
+	room.ArcadeScores[client.PlayerNum-1] += points
+	p1Score := room.ArcadeScores[0]
+	p2Score := room.ArcadeScores[1]
+	finished := (round == 8 && p1Score != p2Score) || round >= 9
+
+	if !finished {
+		room.ArcadeRound++
+		room.ArcadeResolved = false
+	}
+	room.mu.Unlock()
+	log.Printf("[arcade] resolved room=%s round=%d winner=P%d score=%d-%d finished=%t",
+		room.ID, round, client.PlayerNum, p1Score, p2Score, finished)
+
+	winner := "P1"
+	if client.PlayerNum == 2 {
+		winner = "P2"
+	}
+
+	result, err := json.Marshal(GameMessage{
+		Type:          "arcade_round_result",
+		Round:         round,
+		Winner:        winner,
+		WinnerNum:     client.PlayerNum,
+		PointValue:    points,
+		P1Score:       float64(p1Score),
+		P2Score:       float64(p2Score),
+		MatchFinished: finished,
+		RoomID:        room.ID,
+	})
+	if err != nil {
+		return
+	}
+
+	room.broadcastAll(result)
+}
+
+// ArcadeResult returns the score state accepted by the room server. The bool
+// indicates that the room exists; finished is true once round 8 resolves with
+// a non-tied score, or after the round 9 tie-break resolves.
+func (m *Manager) ArcadeResult(roomID string) (p1Score, p2Score int, finished, ok bool) {
+	m.mu.RLock()
+	room, ok := m.rooms[roomID]
+	m.mu.RUnlock()
+	if !ok {
+		return 0, 0, false, false
+	}
+
+	room.mu.RLock()
+	defer room.mu.RUnlock()
+	isFinished := room.ArcadeResolved &&
+		((room.ArcadeRound == 8 && room.ArcadeScores[0] != room.ArcadeScores[1]) || room.ArcadeRound >= 9)
+	return room.ArcadeScores[0], room.ArcadeScores[1], isFinished, true
+}
+
 func (m *Manager) HandlePlayerMessage(roomID string, client *Client, raw []byte) {
 	m.mu.RLock()
 	room, ok := m.rooms[roomID]
@@ -223,6 +314,11 @@ func (m *Manager) HandlePlayerMessage(roomID string, client *Client, raw []byte)
 		broadcast, _ := json.Marshal(msg)
 		room.broadcastAll(broadcast)
 		relayToEventDisplay(&msg, room.ID)
+
+	case "arcade_answer":
+		log.Printf("[arcade] answer received room=%s player_num=%d round=%d",
+			room.ID, client.PlayerNum, msg.Round)
+		m.handleArcadeAnswer(room, client, &msg)
 
 	case "GAME_OVER":
 		m.handleGameOver(room, client, &msg)
