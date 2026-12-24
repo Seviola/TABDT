@@ -1,4 +1,4 @@
-﻿import { useParams, Link, useNavigate } from "react-router-dom";
+﻿﻿import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import ReactMarkdown from "react-markdown";
@@ -6,58 +6,14 @@ import remarkGfm from "remark-gfm";
 import api from "@/lib/axios";
 import { ParticipantCard } from "@/components/ParticipantCard";
 import { SessionBarChart } from "@/components/SessionBarChart";
-import {
-  LineChart,
-  Line,
-  BarChart,
-  Bar,
-  Cell,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
+import { LineChart, Line, BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,} from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow,} from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue,} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import {
-  ArrowLeft,
-  Loader2,
-  AlertCircle,
-  Clock,
-  Zap,
-  TrendingUp,
-  FileText,
-  Trophy,
-  Sparkles,
-  WifiOff,
-  Lock,
-  CreditCard,
-  CheckCircle,
-} from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { ArrowLeft, Loader2, AlertCircle, Clock, Zap, TrendingUp, FileText, Trophy, Sparkles, WifiOff, Lock, CreditCard, CheckCircle,} from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -81,6 +37,26 @@ function getChronologicalSessions(sessions) {
 
     return String(a?.id ?? "").localeCompare(String(b?.id ?? ""));
   });
+}
+
+function getSessionAverageTime(session) {
+  const totalTime = Number(session?.total_time);
+  const levelReached = Number(session?.level_reached);
+
+  if (
+    session?.total_time == null ||
+    session?.total_time === "" ||
+    session?.level_reached == null ||
+    session?.level_reached === "" ||
+    !Number.isFinite(totalTime) ||
+    totalTime <= 0 ||
+    !Number.isInteger(levelReached) ||
+    levelReached <= 0
+  ) {
+    return null;
+  }
+
+  return totalTime / levelReached;
 }
 
 function LevelTimeChart({ sessions, gameResult }) {
@@ -402,131 +378,136 @@ function TotalTimeAttemptChart({ sessions }) {
 }
 
 function PlayingTimeSummary({ sessions }) {
+  const chronologicalSessions = getChronologicalSessions(sessions);
+
   const taskKeys = [
-    "task01", "task02", "task03", "task04",
-    "task05", "task06", "task07", "task08",
+    "task01", "task02", "task03", "task04", "task05", "task06", "task07", "task08",
   ];
-  const validAttempts = getChronologicalSessions(sessions)
-    .map((session, index) => {
-      const taskTimes = taskKeys.map((key) => session?.[key]);
-      const hasCompleteValidTimes = taskTimes.every((value) =>
-        value !== null &&
-        value !== undefined &&
-        value !== "" &&
-        Number.isFinite(Number(value)) &&
-        Number(value) > 0
-      );
 
-      return hasCompleteValidTimes
-        ? {
-            sessionNumber: index + 1,
-            totalTime: taskTimes.reduce((sum, value) => sum + Number(value), 0),
-          }
-        : null;
-    })
-    .filter(Boolean);
+  const formatTime = (value) => {
+    if (
+      value === null ||
+      value === undefined ||
+      value === "" ||
+      !Number.isFinite(Number(value)) ||
+      Number(value) <= 0
+    ) {
+      return "—";
+    }
 
-  const formatNumber = (value) =>
-    new Intl.NumberFormat("id-ID", {
-      maximumFractionDigits: 2,
-    }).format(value);
-  const formatSeconds = (value) => `${formatNumber(value)} detik`;
-  const formatDisplayDuration = (value) => {
-    if (value < 60) return formatSeconds(value);
-
-    const roundedValue = Math.round(value * 100) / 100;
-    const minutes = Math.floor(roundedValue / 60);
-    const remainingSeconds = roundedValue - minutes * 60;
-    const minuteLabel = remainingSeconds === 0
-      ? `${minutes} menit`
-      : `${minutes}m ${formatNumber(remainingSeconds)}s`;
-
-    return `${formatSeconds(roundedValue)} (${minuteLabel})`;
+    return `${Number(value).toFixed(2)}s`;
   };
 
-  const metricCard = (label, value, detail, tone) => (
-    <div key={label} className={`min-w-0 rounded-2xl border p-4 shadow-sm motion-safe:transition-all motion-safe:duration-300 motion-reduce:transform-none motion-reduce:transition-none motion-safe:hover:-translate-y-0.5 motion-safe:hover:scale-[1.01] motion-safe:hover:shadow-md ${tone}`}>
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      <p className="mt-1 text-xl font-bold leading-tight tabular-nums text-foreground sm:text-2xl">
-        {value}
-      </p>
-      <div className="mt-1 flex min-h-5 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-        {detail}
-      </div>
-    </div>
-  );
+  const formatMode = (mode) => {
+    const normalizedMode = String(mode || "").toLowerCase();
 
-  if (validAttempts.length === 0) {
-    return (
-      <Card className="border border-border shadow-sm">
-        <CardHeader className="bg-muted border-b border-border py-4">
-          <CardTitle className="flex items-center gap-2 text-foreground text-base">
-            <Clock className="h-5 w-5 text-blue-600" />
-            Ringkasan Waktu Bermain
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="py-5">
-          <p className="py-4 text-center text-sm text-muted-foreground">
-            Belum ada data waktu sesi yang lengkap.
-          </p>
-        </CardContent>
-      </Card>
-    );
-  }
+    if (["normal", "training"].includes(normalizedMode)) {
+      return "Training";
+    }
 
-  const sortedTimes = validAttempts
-    .map(({ totalTime }) => totalTime)
-    .sort((a, b) => a - b);
-  const count = sortedTimes.length;
-  const totalTime = validAttempts.reduce((sum, attempt) => sum + attempt.totalTime, 0);
-  const mean = sortedTimes.reduce((sum, time) => sum + time, 0) / count;
-  const middle = Math.floor(count / 2);
-  const median = count % 2 === 0
-    ? (sortedTimes[middle - 1] + sortedTimes[middle]) / 2
-    : sortedTimes[middle];
-  const fastest = validAttempts.reduce((best, attempt) =>
-    attempt.totalTime < best.totalTime ? attempt : best
-  );
-  const slowest = validAttempts.reduce((worst, attempt) =>
-    attempt.totalTime > worst.totalTime ? attempt : worst
-  );
+    if (["competition", "kompetisi"].includes(normalizedMode)) {
+      return "Kompetisi";
+    }
+
+    return mode || "—";
+  };
+
   return (
     <Card className="border border-border shadow-sm">
       <CardHeader className="bg-muted border-b border-border py-4">
         <CardTitle className="flex items-center gap-2 text-foreground text-base">
           <Clock className="h-5 w-5 text-blue-600" />
-          Ringkasan Waktu Bermain
+          Riwayat Bermain Peserta
         </CardTitle>
       </CardHeader>
-      <CardContent className="py-5">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {metricCard(
-            "Total Sesi",
-            `${count} Percobaan`,
-            `Total waktu: ${formatSeconds(totalTime)}`,
-            "border-blue-400 bg-blue-100/70 hover:border-blue-500 dark:border-blue-800 dark:bg-blue-950/60 dark:hover:border-blue-700"
-          )}
-          {metricCard(
-            "Rentang Waktu",
-            formatDisplayDuration(slowest.totalTime - fastest.totalTime),
-            "Selisih terlama & tercepat",
-            "border-pink-400 bg-pink-100/70 hover:border-pink-500 dark:border-pink-800 dark:bg-pink-950/60 dark:hover:border-pink-700"
-          )}
-          {metricCard("Rata-rata Waktu", formatDisplayDuration(mean), "Dari semua sesi", "border-emerald-400 bg-emerald-100/70 hover:border-emerald-500 dark:border-emerald-800 dark:bg-emerald-950/60 dark:hover:border-emerald-700")}
-          {metricCard("Median Waktu", formatDisplayDuration(median), "Nilai tengah", "border-violet-400 bg-violet-100/70 hover:border-violet-500 dark:border-violet-800 dark:bg-violet-950/60 dark:hover:border-violet-700")}
-          {metricCard(
-            "Waktu Tercepat",
-            formatDisplayDuration(fastest.totalTime),
-            <><span className="rounded-full border border-amber-300 bg-white/80 px-2 py-0.5 font-semibold text-foreground dark:border-amber-800 dark:bg-slate-900/70">Sesi {fastest.sessionNumber}</span><span>Hebat, paling kilat!</span></>,
-            "border-amber-400 bg-amber-100/70 hover:border-amber-500 dark:border-amber-800 dark:bg-amber-950/60 dark:hover:border-amber-700"
-          )}
-          {metricCard(
-            "Waktu Terlama",
-            formatDisplayDuration(slowest.totalTime),
-            <><span className="rounded-full border border-orange-300 bg-white/80 px-2 py-0.5 font-semibold text-foreground dark:border-orange-800 dark:bg-slate-900/70">Sesi {slowest.sessionNumber}</span><span>Masih bisa lebih cepat.</span></>,
-            "border-orange-400 bg-orange-100/70 hover:border-orange-500 dark:border-orange-800 dark:bg-orange-950/60 dark:hover:border-orange-700"
-          )}
-        </div>
+
+      <CardContent className="p-0">
+        {chronologicalSessions.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            Belum ada riwayat bermain peserta.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <Table className="min-w-[1450px]">
+              <TableHeader>
+                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  <TableHead className="text-center">Sesi</TableHead>
+                  <TableHead>Mode</TableHead>
+                  <TableHead className="text-center">Total Waktu</TableHead>
+                  <TableHead className="text-center">
+                    Rata-Rata Waktu
+                  </TableHead>
+
+                  {taskKeys.map((key, index) => (
+                    <TableHead key={key} className="text-center">
+                      Soal {index + 1}
+                    </TableHead>
+                  ))}
+
+                  <TableHead>Tanggal</TableHead>
+                </TableRow>
+              </TableHeader>
+
+              <TableBody>
+                {chronologicalSessions.map((session, index) => {
+                  const averageTime = getSessionAverageTime(session);
+
+                  return (
+                    <TableRow key={session.id ?? index}>
+                      <TableCell className="text-center font-medium">
+                        Sesi {index + 1}
+                      </TableCell>
+
+                      <TableCell>
+                        <Badge
+                          variant={
+                            formatMode(session.mode) === "Training"
+                              ? "secondary"
+                              : "outline"
+                          }>
+                          {formatMode(session.mode)}
+                        </Badge>
+                      </TableCell>
+
+                      <TableCell className="text-center font-mono">
+                        {formatTime(session.total_time)}
+                      </TableCell>
+
+                      <TableCell className="text-center font-mono font-semibold">
+                        {averageTime !== null
+                          ? `${averageTime.toFixed(2)}s`
+                          : "—"}
+                      </TableCell>
+
+                      {taskKeys.map((key) => (
+                        <TableCell
+                          key={key}
+                          className="text-center font-mono text-sm">
+                          {formatTime(session[key])}
+                        </TableCell>
+                      ))}
+
+                      <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                        {session.created_at
+                          ? new Date(session.created_at).toLocaleString(
+                              "id-ID",
+                              {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              }
+                            )
+                          : "—"}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        )}
       </CardContent>
     </Card>
   );
@@ -741,14 +722,19 @@ export function Analytics() {
     totalSessions > 0
       ? Math.max(...sessions.map(getSessionScore).filter((v) => v != null))
       : null;
+  const latestSession =
+  chronologicalSessions.length > 0
+    ? chronologicalSessions[chronologicalSessions.length - 1]
+    : null;
+  const latestAverageTime = getSessionAverageTime(latestSession);
   const avgTime =
-    totalSessions > 0
-      ? (sessions.reduce((a, s) => a + (s.total_time || 0), 0) / totalSessions).toFixed(1)
+    latestAverageTime !== null
+      ? latestAverageTime.toFixed(2)
       : null;
-  const maxLevel =
-    totalSessions > 0
-      ? Math.max(...sessions.map((s) => s.level_reached ?? 0))
-      : null;
+    const maxLevel =
+      totalSessions > 0
+        ? Math.max(...sessions.map((s) => s.level_reached ?? 0))
+        : null;
   const totalScore =
     totalSessions > 0
       ? sessions.reduce((a, s) => a + (getSessionScore(s) || 0), 0)
@@ -764,8 +750,7 @@ export function Analytics() {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => navigate(-1)}
-          >
+            onClick={() => navigate(-1)} >
             <ArrowLeft className="h-5 w-5" />
           </Button>
 
@@ -781,8 +766,7 @@ export function Analytics() {
         <Button
           onClick={handleDownloadRapor}
           disabled={downloadingRapor}
-          variant="outline"
-        >
+          variant="outline">
           {downloadingRapor ? (
             <>
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -818,39 +802,34 @@ export function Analytics() {
               icon={<Trophy className="h-5 w-5" />}
               label="Best Score"
               value={bestScore != null ? Math.round(bestScore) : "N/A"}
-              accent="amber"
-            />
+              accent="amber"/>
           </PremiumLock>
           <PremiumLock locked={!isPremium}>
             <MiniStat
               icon={<Trophy className="h-5 w-5" />}
               label="Total Points"
               value={totalScore != null ? Math.round(totalScore) : "N/A"}
-              accent="yellow"
-            />
+              accent="yellow"/>
           </PremiumLock>
           <PremiumLock locked={!isPremium}>
             <MiniStat
               icon={<TrendingUp className="h-5 w-5" />}
               label="Max Level"
               value={maxLevel ?? "N/A"}
-              accent="green"
-            />
+              accent="green"/>
           </PremiumLock>
           <PremiumLock locked={!isPremium}>
             <MiniStat
               icon={<Clock className="h-5 w-5" />}
               label="Avg Time"
               value={avgTime ? `${avgTime}s` : "N/A"}
-              accent="blue"
-            />
+              accent="blue"/>
           </PremiumLock>
           <MiniStat
             icon={<Zap className="h-5 w-5" />}
             label="Sessions"
             value={totalSessions}
-            accent="purple"
-          />
+            accent="purple"/>
         </div>
       )}
 
@@ -1022,8 +1001,7 @@ export function Analytics() {
                         ? <a href={href} target="_blank" rel="noopener noreferrer" {...props}>{children}</a>
                         : <span className="text-red-400">{children}</span>;
                     },
-                  }}
-                >
+                  }}>
                   {aiAnalysis}
                 </ReactMarkdown>
               </div>
@@ -1070,7 +1048,7 @@ export function Analytics() {
                     const score = getSessionScore(s);
                     const isBest = bestScore != null && score === bestScore;
                     const isMaxLevel = maxLevel != null && s.level_reached === maxLevel;
-                    const averageSessionTime = s.level_reached === 8 && s.total_time != null ? s.total_time / s.level_reached : null;
+                    const averageSessionTime = getSessionAverageTime(s);
 
                     return (
                       <TableRow key={s.id} className="group">
@@ -1078,8 +1056,7 @@ export function Analytics() {
                         <TableCell>
                           <Badge
                             variant={s.mode === "normal" ? "secondary" : "outline"}
-                            className="capitalize text-xs"
-                          >
+                            className="capitalize text-xs">
                             {s.mode}
                           </Badge>
                         </TableCell>
@@ -1089,9 +1066,7 @@ export function Analytics() {
                               "inline-flex items-center justify-center rounded-full w-8 h-8 text-sm font-bold",
                               isMaxLevel
                                 ? "bg-green-100 text-green-700"
-                                : "bg-muted text-foreground"
-                            )}
-                          >
+                                : "bg-muted text-foreground")}>
                             {s.level_reached}
                           </span>
                         </TableCell>
@@ -1175,8 +1150,7 @@ export function Analytics() {
               <Button
                 onClick={handlePaymentSuccess}
                 disabled={processingPayment}
-                className="w-full font-semibold"
-              >
+                className="w-full font-semibold">
                 {processingPayment ? (
                   <>
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -1193,8 +1167,7 @@ export function Analytics() {
                 variant="outline"
                 onClick={() => setPaymentModalOpen(false)}
                 disabled={processingPayment}
-                className="w-full"
-              >
+                className="w-full">
                 Batal
               </Button>
             </div>
@@ -1204,8 +1177,7 @@ export function Analytics() {
               size="sm"
               onClick={handlePaymentSuccess}
               disabled={processingPayment}
-              className="text-xs text-muted-foreground hover:text-foreground"
-            >
+              className="text-xs text-muted-foreground hover:text-foreground">
               [TEST] Simulasikan Bayar Sukses
             </Button>
           </div>
